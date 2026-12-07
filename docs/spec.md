@@ -35,7 +35,7 @@ A página de bloqueio mostra o motivo e o horário em que libera.
 | Virada do dia | 00:00. A cota zera à meia-noite. |
 | Horários | Grade de 7 dias × 48 meias horas. Um trecho que passa da meia-noite continua no dia seguinte. |
 | Site | Domínio + subdomínios. `m.youtube.com` conta como `youtube.com`. Bloqueio por caminho fica para depois. |
-| Escape | "Liberar 5 min": espera de 30s com a página visível, no máximo 2 vezes por dia, nunca dentro de um horário bloqueado. Global. |
+| Escape | "Liberar 5 min": libera no clique, no máximo 2 vezes por dia, nunca dentro de um horário bloqueado. Global. |
 | Aviso | Notificação 1 min antes de um horário começar ou de a cota acabar, se a aba ativa estiver no site. Global. |
 | Histórico | Um registro por dia em `storage.local`, chave `day:AAAA-MM-DD`, guardado por 84 dias. Guarda segundos por meia hora de cada site da lista, tempo total por domínio fora da lista, tentativas bloqueadas, liberações, cotas e a linha de horários do dia. |
 | Fora da lista | Conta com as mesmas regras de foco e ociosidade, por domínio sem `www.`, sem divisão por meia hora. Não entra em cota nem aparece no extrato. |

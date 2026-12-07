@@ -19,7 +19,7 @@ Pinta las horas de la semana en las que quieres evitar distracciones y define un
 - **Cuadrícula semanal:** bloques de media hora, editables con ratón o teclado.
 - **Límites diarios:** se reinician a medianoche. Un límite de 0 mantiene el sitio siempre bloqueado; sin límite, solo se aplican los horarios.
 - **Tiempo de uso:** cuenta en la pestaña activa de la ventana en primer plano. Se pausa tras 60s sin interacción, salvo si se reproduce contenido multimedia.
-- **Permitir 5 min:** espera de 30s con la página visible, hasta dos veces al día, fuera de los horarios bloqueados.
+- **Permitir 5 min:** hasta dos veces al día, fuera de los horarios bloqueados.
 - **Avisos:** notificación 1 min antes de que empiece el horario bloqueado o se agote el límite diario.
 
 ### Tu semana

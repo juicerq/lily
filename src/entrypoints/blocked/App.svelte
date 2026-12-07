@@ -14,11 +14,8 @@
 
   let { initial, url }: { initial: Snapshot; url: string | null } = $props();
 
-  const WAIT_SECONDS = 30;
-
   let snapshot = $state(untrack(() => initial));
   let now = $state(new Date());
-  let waiting: number | null = $state(null);
   let denied = $state(false);
   let showingPost = $state(false);
   let postFrame: HTMLIFrameElement | undefined = $state();
@@ -39,10 +36,6 @@
   $effect(() => {
     const timer = setInterval(() => {
       now = new Date();
-
-      if (waiting !== null && document.visibilityState === "visible") {
-        waiting -= 1;
-      }
     }, 1000);
 
     return () => clearInterval(timer);
@@ -64,18 +57,10 @@
     }
   });
 
-  $effect(() => {
-    if (waiting === 0) {
-      void requestEscape();
-    }
-  });
-
   async function requestEscape() {
     if (!site || !url) {
       return;
     }
-
-    waiting = null;
 
     const request: EscapeRequest = { type: "escape", domain: site.domain };
     const result = v.safeParse(EscapeResult, await browser.runtime.sendMessage(request));
@@ -190,19 +175,15 @@
           </button>
         {/if}
 
-        {#if waiting !== null}
-          <button class="secondary waiting" onclick={() => (waiting = null)}>
-            {i18n.t("waitCancel", [waiting])}
-          </button>
-        {:else if escapable}
-          <button class="secondary" onclick={() => (waiting = WAIT_SECONDS)}>
+        {#if escapable}
+          <button class="secondary" onclick={requestEscape}>
             {i18n.t("unlock")}
             <small>{i18n.t("remainingToday", escapesLeft)}</small>
           </button>
         {/if}
       </div>
 
-      {#if waiting === null && escapeNote()}
+      {#if escapeNote()}
         <p class="note">{escapeNote()}</p>
       {/if}
     </div>
@@ -327,10 +308,6 @@
     font-size: 10px;
     font-weight: 400;
     color: var(--mute);
-  }
-
-  .waiting {
-    font-variant-numeric: tabular-nums;
   }
 
   .note {
