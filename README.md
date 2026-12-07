@@ -21,7 +21,7 @@ Pinte os horários da semana em que quer evitar distrações e defina uma cota d
 - **Grade semanal:** blocos de meia hora, editáveis com o mouse ou teclado.
 - **Cotas por site:** zeram à meia-noite; cota 0 mantém o site sempre bloqueado, e sem cota ele segue apenas os horários.
 - **Tempo de uso:** conta na aba ativa da janela em foco. Pausa após 60s sem interação, exceto com mídia tocando.
-- **Liberação de 5 min:** espera de 30s com a página visível, até duas vezes por dia, fora dos horários bloqueados.
+- **Liberação de 5 min:** até duas vezes por dia, fora dos horários bloqueados.
 - **Avisos:** notificação 1 min antes do horário começar ou da cota acabar.
 
 ### Semana

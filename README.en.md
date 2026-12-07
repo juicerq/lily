@@ -19,7 +19,7 @@ Paint the hours of the week when you want to avoid distractions and set a daily 
 - **Weekly grid:** half-hour blocks, editable with the mouse or keyboard.
 - **Daily limits:** reset at midnight. A limit of 0 always blocks the site; no limit means only blocked hours apply.
 - **Usage tracking:** counts in the active tab of the focused window. Pauses after 60s without interaction, unless media is playing.
-- **5 min unlock:** wait 30s with the page visible, up to twice a day, outside blocked hours.
+- **5 min unlock:** up to twice a day, outside blocked hours.
 - **Warnings:** a notification 1 min before blocked hours start or your daily limit runs out.
 
 ### Your week
