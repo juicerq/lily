@@ -6,13 +6,13 @@
 
 <style>
   .switch {
-    width: 36px;
-    height: 20px;
+    width: 42px;
+    height: 24px;
     border-radius: 99px;
     background: var(--dim);
     position: relative;
     flex: none;
-    transition: background-color 0.16s;
+    transition: background-color 0.18s;
   }
 
   .switch::after {
@@ -20,13 +20,13 @@
     position: absolute;
     top: 3px;
     left: 3px;
-    width: 14px;
-    height: 14px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: var(--mute);
     transition:
-      transform 0.16s var(--ease),
-      background-color 0.16s;
+      transform 0.2s var(--ease),
+      background-color 0.18s;
   }
 
   .switch[aria-checked="true"] {
@@ -34,7 +34,7 @@
   }
 
   .switch[aria-checked="true"]::after {
-    transform: translateX(16px);
-    background: var(--bg);
+    transform: translateX(18px);
+    background: var(--ink);
   }
 </style>

@@ -10,14 +10,14 @@ export interface StoreIssue {
   summary: string;
 }
 
-export async function loadSnapshot(now: Date) {
+export async function loadSnapshot(_now?: Date) {
   const [local, stored] = await Promise.all([
     browser.storage.local.get(["config", "usage"]),
     browser.storage.session.get("session"),
   ]);
 
   const config = parseConfig(local.config);
-  const usage = parseUsage(local.usage, now);
+  const usage = parseUsage(local.usage);
   const session = parseSession(stored.session);
 
   const issues = [

@@ -23,7 +23,6 @@ const Entry = v.variant("kind", [
     until: v.nullable(v.number()),
   }),
   v.object({ kind: v.literal("free"), at: At, domain: Domain }),
-  v.object({ kind: v.literal("escape"), at: At, domain: Domain, until: v.number() }),
   v.object({ kind: v.literal("invalid"), at: At, key: v.picklist(["config", "usage", "session"]), summary: v.string() }),
 ]);
 
@@ -120,7 +119,7 @@ export function observe(journal: Journal, snapshot: Snapshot, now: Date) {
   return append({ ...journal, ...state }, entries);
 }
 
-const reasonLabels = { always: i18n.t("zeroQuota"), window: i18n.t("hoursReason"), quota: i18n.t("quotaReached") };
+const reasonLabels = { always: i18n.t("reasonAlways"), limit: i18n.t("reasonLimit") };
 
 export function describeEntry(entry: JournalEntry, now: Date) {
   switch (entry.kind) {
@@ -132,8 +131,6 @@ export function describeEntry(entry: JournalEntry, now: Date) {
     }
     case "free":
       return i18n.t("journalFree", [entry.domain]);
-    case "escape":
-      return i18n.t("journalEscape", [entry.domain, formatClock(entry.until, now)]);
     case "invalid":
       return i18n.t("journalInvalid", [entry.key, entry.summary]);
     default: {

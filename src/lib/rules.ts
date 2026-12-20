@@ -1,106 +1,60 @@
-import type { Config, SiteRule } from "@/lib/config";
+import type { SiteRule } from "@/lib/config";
 import type { Snapshot } from "@/lib/snapshot";
-import { SLOTS_PER_DAY, nextMidnight, slotOf, slotStart, weekday } from "@/lib/time";
-import { MAX_ESCAPES, usedSeconds } from "@/lib/usage";
+import { resolveCycle, type Cycle, type Session } from "@/lib/usage";
 
-export type BlockReason = "always" | "window" | "quota";
+export type BlockReason = "always" | "limit";
+
+export interface ActiveCycle {
+  start: number;
+  endsAt: number;
+}
 
 export type SiteStatus =
-  | { kind: "free"; remaining: number | null; allowedUntil: number | null }
-  | { kind: "blocked"; reason: BlockReason; until: number | null };
-
-type Schedule = Config["schedule"];
-
-const WEEK_SLOTS = 7 * SLOTS_PER_DAY;
-
-function painted(schedule: Schedule, now: Date, offset: number) {
-  const start = slotStart(now, offset);
-
-  return schedule[weekday(start)]?.[slotOf(start)] === "1";
-}
-
-export function inWindow(schedule: Schedule, now: Date) {
-  return painted(schedule, now, 0);
-}
-
-export function nextChange(schedule: Schedule, now: Date) {
-  const current = painted(schedule, now, 0);
-
-  for (let offset = 1; offset <= WEEK_SLOTS; offset++) {
-    if (painted(schedule, now, offset) !== current) {
-      return slotStart(now, offset).getTime();
-    }
-  }
-
-  return null;
-}
-
-export function nextWindowStart(schedule: Schedule, now: Date) {
-  for (let offset = 1; offset <= WEEK_SLOTS; offset++) {
-    if (painted(schedule, now, offset) && !painted(schedule, now, offset - 1)) {
-      return slotStart(now, offset).getTime();
-    }
-  }
-
-  return null;
-}
+  | { kind: "free"; remaining: number; cycle: ActiveCycle | null }
+  | { kind: "blocked"; reason: BlockReason; until: number | null; cycle: ActiveCycle | null };
 
 export function siteStatus(input: {
   site: SiteRule;
-  schedule: Schedule;
-  used: number;
-  allowUntil: number | undefined;
+  cycle?: Cycle;
+  session: Session | null;
   now: Date;
 }): SiteStatus {
   const { site, now } = input;
-  const quota = site.quotaMinutes === null ? null : site.quotaMinutes * 60;
-  const remaining = quota === null ? null : Math.max(0, quota - input.used);
 
-  if (site.followSchedule && inWindow(input.schedule, now)) {
-    const windowEnd = nextChange(input.schedule, now);
-
-    if (quota === 0 || windowEnd === null) {
-      return { kind: "blocked", reason: "window", until: null };
-    }
-
-    const until = remaining === 0 ? Math.max(windowEnd, nextMidnight(now).getTime()) : windowEnd;
-
-    return { kind: "blocked", reason: "window", until };
+  if (site.minutes <= 0) {
+    return { kind: "blocked", reason: "always", until: null, cycle: null };
   }
 
-  const allowedUntil = input.allowUntil !== undefined && input.allowUntil > now.getTime() ? input.allowUntil : null;
+  const cycle = resolveCycle({
+    cycle: input.cycle,
+    domain: site.domain,
+    periodMinutes: site.periodMinutes,
+    session: input.session,
+    now,
+  });
+  const limit = site.minutes * 60;
 
-  if (allowedUntil !== null) {
-    return { kind: "free", remaining, allowedUntil };
+  if (!cycle) {
+    return { kind: "free", remaining: limit, cycle: null };
   }
 
-  if (quota === 0) {
-    return { kind: "blocked", reason: "always", until: null };
+  const active: ActiveCycle = { start: cycle.start, endsAt: cycle.endsAt };
+  const remaining = Math.max(0, limit - cycle.used);
+
+  if (remaining <= 0) {
+    return { kind: "blocked", reason: "limit", until: cycle.endsAt, cycle: active };
   }
 
-  if (remaining === 0) {
-    return { kind: "blocked", reason: "quota", until: nextMidnight(now).getTime() };
-  }
-
-  return { kind: "free", remaining, allowedUntil: null };
+  return { kind: "free", remaining, cycle: active };
 }
 
 export function statusOf(snapshot: Snapshot, site: SiteRule, now: Date) {
   return siteStatus({
     site,
-    schedule: snapshot.config.schedule,
-    used: usedSeconds({ usage: snapshot.usage, session: snapshot.session, domain: site.domain, now }),
-    allowUntil: snapshot.usage.allow[site.domain],
+    cycle: snapshot.usage.cycles[site.domain],
+    session: snapshot.session,
     now,
   });
-}
-
-export function canEscape(snapshot: Snapshot, status: SiteStatus) {
-  if (!snapshot.config.escape || status.kind !== "blocked" || status.reason === "window") {
-    return false;
-  }
-
-  return snapshot.usage.escapes < MAX_ESCAPES;
 }
 
 export function hostOf(url: string) {

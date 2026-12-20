@@ -1,17 +1,13 @@
-import type { Config } from "@/lib/config";
+import type { Config, SiteRule } from "@/lib/config";
 import type { DayRecord } from "@/lib/history";
 import { matchSite } from "@/lib/rules";
 import { SLOTS_PER_DAY, slotOf } from "@/lib/time";
 
 export interface SiteWeek {
   domain: string;
-  quota: number | null;
-  followSchedule: boolean;
+  rule: SiteRule | null;
   days: number[];
-  exhausted: boolean[];
-  escaped: boolean[];
   tries: number[];
-  outSlots: number[];
   total: number;
 }
 
@@ -20,7 +16,6 @@ export interface WeekSummary {
   sites: SiteWeek[];
   total: number;
   tries: number;
-  escapes: number;
 }
 
 const PEAK_SLOTS = 4;
@@ -36,43 +31,19 @@ function domainsOf(days: (DayRecord | null)[], config: Config) {
       return [];
     }
 
-    return [...Object.keys(record.slots), ...record.tries.map((entry) => entry.domain), ...record.escapes.map((entry) => entry.domain)];
+    return [...Object.keys(record.slots), ...record.tries.map((entry) => entry.domain)];
   });
 
   return [...new Set([...config.sites.map((site) => site.domain), ...recorded])];
 }
 
-function knownQuota(days: (DayRecord | null)[], domain: string) {
-  const quotas = days.flatMap((record) => (record && domain in record.quotas ? [record.quotas[domain] ?? null] : []));
-
-  return quotas.at(-1) ?? null;
-}
-
-function outSlot(slots: number[], quota: number) {
-  let used = 0;
-
-  for (const [slot, seconds] of slots.entries()) {
-    used += seconds;
-
-    if (used >= quota * 60 - 1) {
-      return slot;
-    }
-  }
-
-  return null;
-}
-
 function siteWeek(days: (DayRecord | null)[], config: Config, domain: string): SiteWeek {
-  const rule = config.sites.find((site) => site.domain === domain);
+  const rule = config.sites.find((site) => site.domain === domain) ?? null;
   const perDay = days.map((record) => {
     const slots = record?.slots[domain] ?? [];
-    const quota = record?.quotas[domain] ?? null;
-    const out = quota ? outSlot(slots, quota) : null;
 
     return {
       seconds: sum(slots),
-      out,
-      escaped: !!record?.escapes.some((entry) => entry.domain === domain),
       tries: record?.tries.filter((entry) => entry.domain === domain).length ?? 0,
     };
   });
@@ -80,13 +51,9 @@ function siteWeek(days: (DayRecord | null)[], config: Config, domain: string): S
 
   return {
     domain,
-    quota: rule ? rule.quotaMinutes : knownQuota(days, domain),
-    followSchedule: rule?.followSchedule ?? true,
+    rule,
     days: seconds,
-    exhausted: perDay.map((day) => day.out !== null),
-    escaped: perDay.map((day) => day.escaped),
     tries: perDay.map((day) => day.tries),
-    outSlots: perDay.flatMap((day) => (day.out === null ? [] : [day.out])),
     total: sum(seconds),
   };
 }
@@ -101,7 +68,6 @@ export function summarize(days: (DayRecord | null)[], config: Config): WeekSumma
     sites,
     total: sum(sites.map((site) => site.total)),
     tries: sum(sites.map((site) => sum(site.tries))),
-    escapes: sum(days.map((record) => record?.escapes.length ?? 0)),
   };
 }
 
@@ -121,16 +87,16 @@ export function slotTries(record: DayRecord | null, slot: number, domain: string
   return (record?.tries ?? []).filter((entry) => slotOf(new Date(entry.at)) === slot && (domain === null || entry.domain === domain));
 }
 
-export function unpaintedPeak(week: WeekSummary, schedule: Config["schedule"]) {
-  const free = (slot: number) => WORKDAYS.every((day) => schedule[day]?.[slot] !== "1");
+export function busiest(week: WeekSummary) {
   const windows = Array.from({ length: SLOTS_PER_DAY - PEAK_SLOTS + 1 }, (_, from) => {
-    const slots = Array.from({ length: PEAK_SLOTS }, (_, offset) => from + offset);
+    let seconds = 0;
 
-    if (!slots.every(free)) {
-      return { from, seconds: 0 };
+    for (let day = 0; day < WORKDAYS.length; day++) {
+      for (let offset = 0; offset < PEAK_SLOTS; offset++) {
+        const slot = from + offset;
+        seconds += slotSeconds(week.days[day] ?? null, slot, null);
+      }
     }
-
-    const seconds = sum(WORKDAYS.flatMap((day) => slots.map((slot) => slotSeconds(week.days[day] ?? null, slot, null))));
 
     return { from, seconds };
   });
@@ -141,16 +107,6 @@ export function unpaintedPeak(week: WeekSummary, schedule: Config["schedule"]) {
   }
 
   return { from: best.from, to: best.from + PEAK_SLOTS, seconds: best.seconds };
-}
-
-export function paintWorkdays(schedule: Config["schedule"], from: number, to: number) {
-  return schedule.map((row, day) => {
-    if (!WORKDAYS.includes(day)) {
-      return row;
-    }
-
-    return `${row.slice(0, from)}${"1".repeat(to - from)}${row.slice(to)}`;
-  });
 }
 
 export function triesPeak(week: WeekSummary) {
@@ -175,19 +131,7 @@ export function triesPeak(week: WeekSummary) {
 
   const peak = Math.max(...hours);
 
-  return { domain: site.domain, count, hour: hours.indexOf(peak), atHour: peak };
-}
-
-export function quotaPeak(week: WeekSummary) {
-  const site = week.sites.toSorted((a, b) => b.outSlots.length - a.outSlots.length).at(0);
-
-  if (!site || site.outSlots.length < 3) {
-    return null;
-  }
-
-  const slot = Math.round(sum(site.outSlots) / site.outSlots.length);
-
-  return { domain: site.domain, days: site.outSlots.length, slot };
+  return { domain: site.domain, count, hour: hours.indexOf(peak) };
 }
 
 export function outside(days: (DayRecord | null)[], config: Config, limit: number) {

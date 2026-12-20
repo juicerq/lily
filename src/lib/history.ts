@@ -1,8 +1,7 @@
 import * as v from "valibot";
 import { browser } from "wxt/browser";
 
-import type { Config } from "@/lib/config";
-import { SLOTS_PER_DAY, dayKey, slotOf, slotStart, weekday } from "@/lib/time";
+import { SLOTS_PER_DAY, dayKey, slotOf, slotStart } from "@/lib/time";
 
 export const HISTORY_DAYS = 84;
 
@@ -11,16 +10,18 @@ const PREFIX = "day:";
 const Seconds = v.pipe(v.number(), v.minValue(0));
 const Domain = v.pipe(v.string(), v.minLength(1));
 
-export const BlockReason = v.picklist(["always", "window", "quota"]);
+export const BlockReason = v.picklist(["always", "limit"]);
+
+const TryReason = v.pipe(
+  v.picklist(["always", "limit", "window", "quota"]),
+  v.transform((reason) => (reason === "always" ? "always" : "limit") as "always" | "limit"),
+);
 
 export const DayRecord = v.object({
   day: v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/)),
   slots: v.record(v.string(), v.pipe(v.array(Seconds), v.length(SLOTS_PER_DAY))),
   other: v.record(v.string(), Seconds),
-  tries: v.array(v.object({ domain: Domain, at: v.number(), reason: BlockReason })),
-  escapes: v.array(v.object({ domain: Domain, at: v.number() })),
-  quotas: v.record(v.string(), v.nullable(v.number())),
-  schedule: v.pipe(v.string(), v.regex(/^[01]{48}$/)),
+  tries: v.array(v.object({ domain: Domain, at: v.number(), reason: TryReason })),
 });
 
 export type DayRecord = v.InferOutput<typeof DayRecord>;
@@ -51,19 +52,8 @@ export async function loadDays(days: string[]) {
   return keys.map((key) => parseDay(stored[key], key));
 }
 
-function withRules(record: DayRecord, config: Config, now: Date): DayRecord {
-  const quotas = Object.fromEntries(config.sites.map((site) => [site.domain, site.quotaMinutes]));
-  const schedule = config.schedule[weekday(now)];
-
-  if (schedule === undefined) {
-    throw new Error(`lily: horário ausente para o dia ${weekday(now)}`);
-  }
-
-  return { ...record, quotas: { ...record.quotas, ...quotas }, schedule };
-}
-
 function emptyDay(now: Date): DayRecord {
-  return { day: dayKey(now), slots: {}, other: {}, tries: [], escapes: [], quotas: {}, schedule: "0".repeat(SLOTS_PER_DAY) };
+  return { day: dayKey(now), slots: {}, other: {}, tries: [] };
 }
 
 async function prune(now: Date) {
@@ -76,10 +66,10 @@ async function prune(now: Date) {
   }
 }
 
-export async function updateDay(input: { now: Date; config: Config; change: (record: DayRecord) => DayRecord }) {
+export async function updateDay(input: { now: Date; change: (record: DayRecord) => DayRecord }) {
   const key = keyOf(dayKey(input.now));
   const [current] = await loadDays([dayKey(input.now)]);
-  const next = withRules(input.change(current ?? emptyDay(input.now)), input.config, input.now);
+  const next = input.change(current ?? emptyDay(input.now));
 
   if (current && JSON.stringify(current) === JSON.stringify(next)) {
     return;
@@ -116,4 +106,12 @@ export function addTime(record: DayRecord, input: { domain: string; listed: bool
   }
 
   return { ...record, slots: { ...record.slots, [input.domain]: slots } };
+}
+
+export function listedTotal(record: DayRecord | null) {
+  if (!record) {
+    return 0;
+  }
+
+  return Object.values(record.slots).reduce((total, slots) => total + slots.reduce((sum, seconds) => sum + seconds, 0), 0);
 }

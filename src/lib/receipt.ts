@@ -1,5 +1,5 @@
 import { i18n } from "#i18n";
-import { WEEKDAYS, formatDuration, formatMinutes } from "@/lib/format";
+import { WEEKDAYS, formatDuration, formatRule } from "@/lib/format";
 import { SLOTS_PER_DAY } from "@/lib/time";
 import { slotSeconds, slotTries, type SiteWeek, type WeekSummary } from "@/lib/week";
 
@@ -8,18 +8,16 @@ export const RECEIPT_SIZE = { width: 1080, height: 1350 };
 const MAX_SITES = 5;
 const LEFT = 90;
 const RIGHT = 990;
-const FG = "#f0f0f0";
-const SOFT = "#8a8a8a";
-const MUTE = "#6a6a6a";
-const LINE = "#1c1c1c";
-const PAINT = "#151515";
+const FG = "#f2f2ef";
+const SOFT = "#b0b0b0";
+const MUTE = "#8a8a8a";
+const LINE = "#222222";
 
 export interface ReceiptInput {
   week: WeekSummary;
   label: string;
   previousTotal: number | null;
   issued: string;
-  escapeLimit: number;
 }
 
 const mono = (size: number) => `400 ${size}px "Space Mono", monospace`;
@@ -78,13 +76,6 @@ function drawMap(ctx: CanvasRenderingContext2D, week: WeekSummary, top: number) 
 
     text(WEEKDAYS[day] ?? "", LEFT, y + 19, { font: mono(19), color: SOFT });
 
-    for (let slot = 0; slot < SLOTS_PER_DAY; slot++) {
-      if (record?.schedule[slot] === "1") {
-        ctx.fillStyle = PAINT;
-        ctx.fillRect(gridLeft + slot * cell, y, cell + 0.5, height);
-      }
-    }
-
     for (let hour = 0; hour < 24; hour += 6) {
       ctx.fillStyle = LINE;
       ctx.fillRect(gridLeft + hour * 2 * cell, y, 1.5, height);
@@ -96,63 +87,40 @@ function drawMap(ctx: CanvasRenderingContext2D, week: WeekSummary, top: number) 
       const middle = y + height / 2;
 
       if (minutes >= 0.5) {
-        ctx.globalAlpha = 0.45 + 0.55 * (minutes / 30);
-        disc(x, middle, 2.5 + (minutes / 30) * 5.5, FG);
+        ctx.globalAlpha = 0.4 + 0.6 * (minutes / 30);
+        disc(x, middle, 3 + (minutes / 30) * 5.5, FG);
         ctx.globalAlpha = 1;
       } else if (slotTries(record, slot, null).length) {
-        ring(x, middle, 3.6, SOFT);
+        ring(x, middle, 3.8, SOFT);
       }
     }
   });
 }
 
 function drawBars(ctx: CanvasRenderingContext2D, site: SiteWeek, left: number, baseline: number) {
-  const { text } = painter(ctx);
   const width = 32;
   const gap = 12;
   const height = 44;
-
-  if (site.quota === 0) {
-    site.tries.forEach((count, day) => {
-      text(count ? String(count) : "·", left + day * (width + gap) + width / 2, baseline, { font: mono(20), color: count ? FG : MUTE, align: "center" });
-    });
-    return;
-  }
-
-  const scale = Math.max((site.quota ?? 0) * 60 * 1.15, ...site.days, 1);
+  const peak = Math.max(...site.days);
+  const scale = Math.max(peak * 1.1, 1);
 
   site.days.forEach((seconds, day) => {
     const barHeight = seconds > 0 ? Math.max(2, (seconds / scale) * height) : 1;
+    const tallest = seconds > 0 && seconds === peak;
 
-    ctx.fillStyle = seconds === 0 ? "#262626" : site.exhausted[day] ? FG : MUTE;
+    ctx.fillStyle = seconds === 0 ? "#262626" : tallest ? FG : MUTE;
     ctx.fillRect(left + day * (width + gap), baseline - barHeight, width, barHeight);
   });
-
-  if (site.quota !== null) {
-    const y = baseline - ((site.quota * 60) / scale) * height;
-
-    ctx.strokeStyle = MUTE;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath();
-    ctx.moveTo(left - 4, y);
-    ctx.lineTo(left + 7 * width + 6 * gap + 4, y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
 }
 
-function quotaLine(site: SiteWeek) {
+function ruleLine(site: SiteWeek) {
   const tries = site.tries.reduce((total, count) => total + count, 0);
 
-  if (site.quota === 0) {
-    return i18n.t("receiptZeroQuota", [i18n.t("attempts", tries)]);
+  if (!site.rule) {
+    return i18n.t("receiptNoRuleLine", [i18n.t("attempts", tries)]);
   }
 
-  const quota = site.quota === null ? i18n.t("unlimited") : i18n.t("receiptQuota", [formatMinutes(site.quota)]);
-  const exhausted = site.exhausted.filter(Boolean).length;
-
-  return i18n.t("receiptQuotaLine", [quota, exhausted, tries]);
+  return i18n.t("receiptRuleLine", [formatRule(site.rule.minutes, site.rule.periodMinutes), i18n.t("attempts", tries)]);
 }
 
 export async function drawReceipt(canvas: HTMLCanvasElement, input: ReceiptInput) {
@@ -178,45 +146,49 @@ export async function drawReceipt(canvas: HTMLCanvasElement, input: ReceiptInput
   text(input.label, RIGHT, 156, { font: mono(32), color: FG, align: "right" });
   rule(206);
 
-  text(formatDuration(week.total), LEFT, 350, { font: doto(112), color: FG });
-  text(i18n.t("receiptListed"), LEFT, 398, { font: mono(19), color: MUTE, spacing: "3px" });
+  text(formatDuration(week.total), LEFT, 358, { font: doto(112), color: FG });
+  text(i18n.t("receiptListed"), LEFT, 406, { font: mono(19), color: MUTE, spacing: "3px" });
 
   if (input.previousTotal !== null) {
     const diff = week.total - input.previousTotal;
 
-    text(i18n.t("receiptVersus", [`${diff < 0 ? "−" : "+"}${formatDuration(Math.abs(diff))}`]), LEFT, 438, { font: mono(22), color: SOFT });
+    text(i18n.t("receiptVersus", [`${diff < 0 ? "−" : "+"}${formatDuration(Math.abs(diff))}`]), LEFT, 446, { font: mono(22), color: SOFT });
   }
 
-  text(String(week.tries), 660, 296, { font: doto(68), color: FG });
-  text(i18n.t("receiptAttempts"), 660, 332, { font: mono(17), color: MUTE, spacing: "3px" });
-  text(`${week.escapes}/${input.escapeLimit}`, 660, 410, { font: doto(68), color: FG });
-  text(i18n.t("receiptUnlocks"), 660, 446, { font: mono(17), color: MUTE, spacing: "3px" });
-  rule(488);
+  text(String(week.tries), 720, 302, { font: doto(76), color: FG });
+  text(i18n.t("receiptAttempts"), 720, 340, { font: mono(17), color: MUTE, spacing: "3px" });
+  rule(494);
 
-  drawMap(ctx, week, 562);
-  rule(790);
+  drawMap(ctx, week, 568);
+  rule(796);
 
   const barsLeft = 520;
   const shown = week.sites.slice(0, MAX_SITES);
 
   WEEKDAYS.forEach((name, day) => {
-    text(name.charAt(0), barsLeft + day * 44 + 16, 834, { font: mono(17), color: MUTE, align: "center" });
+    text(name.charAt(0), barsLeft + day * 44 + 16, 840, { font: mono(17), color: MUTE, align: "center" });
   });
 
   shown.forEach((site, index) => {
-    const y = 892 + index * 70;
+    const y = 900 + index * 68;
 
     text(truncate(site.domain, 24), LEFT, y, { font: mono(26), color: FG });
-    text(quotaLine(site), LEFT, y + 30, { font: mono(17), color: MUTE });
+    text(ruleLine(site), LEFT, y + 30, { font: mono(17), color: MUTE });
     drawBars(ctx, site, barsLeft, y + 10);
-    text(site.quota === 0 ? "—" : formatDuration(site.total), RIGHT, y, { font: mono(28), color: FG, align: "right" });
+    const zeroRule = site.rule?.minutes === 0;
+
+    text(zeroRule ? i18n.t("alwaysBlockedLower") : formatDuration(site.total), RIGHT, y, {
+      font: zeroRule ? mono(16) : mono(28),
+      color: zeroRule ? SOFT : FG,
+      align: "right",
+    });
   });
 
-  rule(1236);
+  rule(1238);
 
   const hidden = week.sites.length - shown.length;
   const legend = i18n.t("receiptLegend") + (hidden > 0 ? i18n.t("receiptHidden", [hidden]) : "");
 
-  text(legend, LEFT, 1282, { font: mono(16), color: MUTE });
-  text(i18n.t("receiptIssued", [input.issued]), RIGHT, 1282, { font: mono(16), color: MUTE, align: "right" });
+  text(legend, LEFT, 1284, { font: mono(16), color: MUTE });
+  text(i18n.t("receiptIssued", [input.issued]), RIGHT, 1284, { font: mono(16), color: MUTE, align: "right" });
 }

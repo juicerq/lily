@@ -1,15 +1,12 @@
 import { i18n } from "#i18n";
-import * as v from "valibot";
 import { browser, type Browser } from "wxt/browser";
 
-import { formatDuration } from "@/lib/format";
 import { addTime, updateDay as writeDay } from "@/lib/history";
-import { append, loadJournal, observe, saveJournal } from "@/lib/journal";
-import { EscapeRequest, type EscapeResult } from "@/lib/messages";
-import { canEscape, hostOf, matchSite, nextChange, nextWindowStart, normalizeDomain, statusOf } from "@/lib/rules";
+import { loadJournal, observe, saveJournal } from "@/lib/journal";
+import { hostOf, matchSite, normalizeDomain, statusOf } from "@/lib/rules";
 import { loadSnapshot, type Snapshot } from "@/lib/snapshot";
-import { nextMidnight, startOfDay } from "@/lib/time";
-import { ESCAPE_SECONDS, sessionSeconds, type Session, type Usage } from "@/lib/usage";
+import { startOfDay } from "@/lib/time";
+import { flushUsage, type Usage } from "@/lib/usage";
 
 const IDLE_SECONDS = 60;
 const WARN_MS = 60_000;
@@ -58,14 +55,26 @@ function blockedTarget(snapshot: Snapshot, url: string, now: Date) {
   return { url: blockedPage(url), domain: site.domain, reason: status.reason };
 }
 
-function flush(usage: Usage, session: Session | null, now: Date): Usage {
+function flush(snapshot: Snapshot, now: Date): Usage {
+  const session = snapshot.session;
+
   if (!session?.listed) {
-    return usage;
+    return snapshot.usage;
   }
 
-  const seconds = (usage.seconds[session.domain] ?? 0) + sessionSeconds(session, now);
+  const site = snapshot.config.sites.find((rule) => rule.domain === session.domain);
 
-  return { ...usage, seconds: { ...usage.seconds, [session.domain]: seconds } };
+  if (!site) {
+    return snapshot.usage;
+  }
+
+  return flushUsage({
+    usage: snapshot.usage,
+    domain: site.domain,
+    periodMinutes: site.periodMinutes,
+    session,
+    now,
+  });
 }
 
 async function activeTab() {
@@ -136,9 +145,14 @@ async function setAlarm(name: string, when: number | null, now: Date) {
   await browser.alarms.create(name, { when });
 }
 
-function quotaEnd(snapshot: Snapshot, now: Date) {
-  const domain = snapshot.session?.domain;
-  const site = domain ? snapshot.config.sites.find((rule) => rule.domain === domain) : undefined;
+function sessionLimit(snapshot: Snapshot, now: Date) {
+  const session = snapshot.session;
+
+  if (!session?.listed) {
+    return null;
+  }
+
+  const site = snapshot.config.sites.find((rule) => rule.domain === session.domain);
 
   if (!site) {
     return null;
@@ -146,47 +160,31 @@ function quotaEnd(snapshot: Snapshot, now: Date) {
 
   const status = statusOf(snapshot, site, now);
 
-  if (status.kind !== "free" || status.remaining === null || status.allowedUntil !== null) {
+  if (status.kind !== "free") {
     return null;
   }
 
-  return now.getTime() + status.remaining * 1000;
-}
-
-function earliestAllowEnd(usage: Usage, now: Date) {
-  const pending = Object.values(usage.allow).filter((until) => until > now.getTime());
-
-  return pending.length ? Math.min(...pending) : null;
+  return Math.round(now.getTime() + status.remaining * 1000);
 }
 
 async function scheduleAlarms(snapshot: Snapshot, now: Date) {
-  const { config } = snapshot;
-  const scheduled = config.sites.some((site) => site.followSchedule);
-  const change = scheduled ? nextChange(config.schedule, now) : null;
-  const midnight = nextMidnight(now).getTime();
-  const windowStart = scheduled ? nextWindowStart(config.schedule, now) : null;
-  const quota = quotaEnd(snapshot, now);
+  const limit = sessionLimit(snapshot, now);
+  const warn = limit === null || !snapshot.config.warn ? null : limit - WARN_MS;
 
-  await Promise.all([
-    setAlarm("edge", change === null ? midnight : Math.min(change, midnight), now),
-    setAlarm("edge-warn", config.warn && windowStart !== null ? windowStart - WARN_MS : null, now),
-    setAlarm("quota", quota, now),
-    setAlarm("quota-warn", config.warn && quota !== null ? quota - WARN_MS : null, now),
-    setAlarm("allow", earliestAllowEnd(snapshot.usage, now), now),
-  ]);
+  await Promise.all([setAlarm("limit", limit, now), setAlarm("warn", warn, now)]);
 }
 
 async function reconcile() {
   const now = new Date();
   const snapshot = await loadSnapshot(now);
-  const settled: Snapshot = { ...snapshot, usage: flush(snapshot.usage, snapshot.session, now), session: null };
+  const usage = flush(snapshot, now);
+  const settled: Snapshot = { ...snapshot, usage, session: null };
   const tracked = await trackedDomain(settled, now);
   const session = tracked ? { ...tracked, start: now.getTime() } : null;
   const previous = snapshot.session;
 
   await updateDay({
     now,
-    config: snapshot.config,
     change: (record) =>
       previous
         ? addTime(record, { ...previous, from: Math.max(previous.start, startOfDay(now).getTime()), to: now.getTime() })
@@ -194,7 +192,7 @@ async function reconcile() {
   });
 
   await Promise.all([
-    browser.storage.local.set({ usage: settled.usage }),
+    browser.storage.local.set({ usage }),
     session ? browser.storage.session.set({ session }) : browser.storage.session.remove("session"),
   ]);
 
@@ -209,13 +207,18 @@ async function reconcile() {
   await scheduleAlarms(current, now);
 }
 
-async function notifyBeforeBlock(alarm: string) {
+async function notifyBeforeBlock() {
   const now = new Date();
   const snapshot = await loadSnapshot(now);
-  const domain = snapshot.session?.domain;
-  const site = domain ? snapshot.config.sites.find((rule) => rule.domain === domain) : undefined;
+  const session = snapshot.session;
 
-  if (!site || !snapshot.config.warn) {
+  if (!session?.listed || !snapshot.config.warn) {
+    return;
+  }
+
+  const site = snapshot.config.sites.find((rule) => rule.domain === session.domain);
+
+  if (!site) {
     return;
   }
 
@@ -225,49 +228,12 @@ async function notifyBeforeBlock(alarm: string) {
     return;
   }
 
-  if (alarm === "edge-warn" && !site.followSchedule) {
-    return;
-  }
-
-  const message =
-    alarm === "edge-warn"
-      ? i18n.t("warningSchedule")
-      : i18n.t("warningQuota", [formatDuration(status.remaining ?? 0)]);
-
   await browser.notifications.create("lily-warn", {
     type: "basic",
     iconUrl: browser.runtime.getURL("/icon-96.png"),
     title: i18n.t("warningTitle", [site.domain]),
-    message,
+    message: i18n.t("warningLimit", [site.domain]),
   });
-}
-
-async function grantEscape(domain: string): Promise<EscapeResult> {
-  const now = new Date();
-  const snapshot = await loadSnapshot(now);
-  const site = snapshot.config.sites.find((rule) => rule.domain === domain);
-
-  if (!site || !canEscape(snapshot, statusOf(snapshot, site, now))) {
-    return { ok: false };
-  }
-
-  const until = now.getTime() + ESCAPE_SECONDS * 1000;
-  const usage: Usage = {
-    ...snapshot.usage,
-    escapes: snapshot.usage.escapes + 1,
-    allow: { ...snapshot.usage.allow, [domain]: until },
-  };
-  const journal = append(await loadJournal(), [{ kind: "escape", at: now.getTime(), domain, until }]);
-
-  await browser.storage.local.set({ usage, journal });
-  await updateDay({
-    now,
-    config: snapshot.config,
-    change: (record) => ({ ...record, escapes: [...record.escapes, { domain, at: now.getTime() }] }),
-  });
-  await reconcile();
-
-  return { ok: true };
 }
 
 async function ensureTick() {
@@ -305,7 +271,7 @@ export default defineBackground({
     });
 
     browser.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes.config) {
+      if (area !== "local" || (!changes.config && !changes.usage)) {
         return;
       }
 
@@ -314,8 +280,8 @@ export default defineBackground({
 
     browser.alarms.onAlarm.addListener((alarm) => {
       void serialized(async () => {
-        if (alarm.name === "edge-warn" || alarm.name === "quota-warn") {
-          await notifyBeforeBlock(alarm.name);
+        if (alarm.name === "warn") {
+          await notifyBeforeBlock();
         }
 
         await reconcile();
@@ -339,23 +305,12 @@ export default defineBackground({
         await browser.tabs.update(details.tabId, { url: target.url });
         await updateDay({
           now,
-          config: snapshot.config,
           change: (record) => ({
             ...record,
             tries: [...record.tries, { domain: target.domain, at: now.getTime(), reason: target.reason }],
           }),
         });
       });
-    });
-
-    browser.runtime.onMessage.addListener((message: unknown) => {
-      const request = v.safeParse(EscapeRequest, message);
-
-      if (!request.success) {
-        return;
-      }
-
-      return serialized(() => grantEscape(request.output.domain));
     });
 
     requestReconcile();

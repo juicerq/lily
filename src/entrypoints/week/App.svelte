@@ -4,30 +4,28 @@
   import { browser } from "wxt/browser";
 
   import Logo from "@/components/Logo.svelte";
-  import { saveConfig } from "@/lib/config";
-  import { WEEKDAYS, formatDay, formatDuration, formatMinutes, formatWeek } from "@/lib/format";
+  import { newSiteRule, saveConfig } from "@/lib/config";
+  import { WEEKDAYS, formatDay, formatDuration, formatRule, formatWeek } from "@/lib/format";
   import { HISTORY_DAYS, loadDays, type DayRecord } from "@/lib/history";
   import { RECEIPT_SIZE, drawReceipt } from "@/lib/receipt";
   import { loadSnapshot, type Snapshot } from "@/lib/snapshot";
   import { SLOTS_PER_DAY, addDays, dayKey, mondayOf, slotLabel, weekday } from "@/lib/time";
-  import { MAX_ESCAPES } from "@/lib/usage";
   import {
+    busiest,
     outside,
-    paintWorkdays,
-    quotaPeak,
     slotSeconds,
     slotTries,
     summarize,
     triesPeak,
-    unpaintedPeak,
     type SiteWeek,
+    type WeekSummary,
   } from "@/lib/week";
 
   let { initial }: { initial: Snapshot } = $props();
 
   const HOURS = ["00", "03", "06", "09", "12", "15", "18", "21"];
   const OLDEST = -Math.floor(HISTORY_DAYS / 7) + 1;
-  const reasons = { always: i18n.t("zeroQuota"), window: i18n.t("hoursReason"), quota: i18n.t("quotaReached") };
+  const reasons = { always: i18n.t("reasonAlways"), limit: i18n.t("reasonLimit") };
 
   let snapshot = $state(untrack(() => initial));
   let offset = $state(0);
@@ -35,7 +33,6 @@
   let previousDays = $state<(DayRecord | null)[]>([]);
   let filter = $state<string | null>(null);
   let hovered = $state<{ day: number; slot: number } | null>(null);
-  let preview = $state(false);
   let receipt = $state<{ url: string; blob: Blob; name: string } | null>(null);
   let copyState = $state(i18n.t("copyImage"));
   let loading = 0;
@@ -51,11 +48,11 @@
   const previous = $derived(summarize(previousDays.map((record, day) => (day < elapsed ? record : null)), config));
   const recorded = $derived(days.some((record) => record !== null));
   const previousRecorded = $derived(previousDays.some((record) => record !== null));
-  const peak = $derived(unpaintedPeak(week, config.schedule));
+  const peak = $derived(busiest(week));
   const tries = $derived(triesPeak(week));
-  const quota = $derived(quotaPeak(week));
   const others = $derived(outside(days, config, 3));
   const hoverInfo = $derived(hovered ? describeSlot(hovered.day, hovered.slot) : null);
+  const visibleSites = $derived(filter ? week.sites.filter((site) => site.domain === filter) : week.sites);
 
   $effect(() => {
     void load(monday);
@@ -83,7 +80,12 @@
       return;
     }
 
-    void render({ week, label: current ? i18n.t("partialWeek", [label]) : label, previousTotal: previousRecorded ? previous.total : null, name: `lily-${dayKey(monday)}.png` });
+    void render({
+      week,
+      label: current ? i18n.t("partialWeek", [label]) : label,
+      previousTotal: previousRecorded ? previous.total : null,
+      name: `lily-${dayKey(monday)}.png`,
+    });
   });
 
   async function load(from: Date) {
@@ -99,7 +101,7 @@
     days = records.slice(7);
   }
 
-  async function render(input: { week: typeof week; label: string; previousTotal: number | null; name: string }) {
+  async function render(input: { week: WeekSummary; label: string; previousTotal: number | null; name: string }) {
     const ticket = ++rendering;
     const canvas = document.createElement("canvas");
 
@@ -108,7 +110,6 @@
       label: input.label,
       previousTotal: input.previousTotal,
       issued: formatDay(new Date()),
-      escapeLimit: MAX_ESCAPES * 7,
     });
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
@@ -162,16 +163,6 @@
     return { title: `${WEEKDAYS[day]} ${slotLabel(slot)}–${slotLabel(slot + 1)}`, sites, blocked };
   }
 
-  function painted(day: number, slot: number) {
-    const schedule = days[day]?.schedule ?? config.schedule[day];
-
-    return schedule?.[slot] === "1";
-  }
-
-  function proposed(day: number, slot: number) {
-    return preview && !!peak && day < 5 && slot >= peak.from && slot < peak.to;
-  }
-
   function dotSize(day: number, slot: number) {
     const minutes = Math.min(30, slotSeconds(days[day] ?? null, slot, filter) / 60);
 
@@ -179,17 +170,7 @@
   }
 
   function barScale(site: SiteWeek) {
-    return Math.max((site.quota ?? 0) * 60 * 1.15, ...site.days, 1);
-  }
-
-  function quotaText(site: SiteWeek) {
-    if (site.quota === 0) {
-      return i18n.t("alwaysQuota");
-    }
-
-    const quotaLabel = site.quota === null ? i18n.t("unlimited") : i18n.t("quotaPerDay", [formatMinutes(site.quota)]);
-
-    return site.followSchedule ? quotaLabel : i18n.t("noSchedule", [quotaLabel]);
+    return Math.max(...site.days, 1) * 1.15;
   }
 
   function versus(site: SiteWeek) {
@@ -201,28 +182,26 @@
     const diff = site.total - before;
 
     if (Math.abs(diff) < 60) {
-      return i18n.t("samePrevious");
+      return null;
     }
 
     return i18n.t("versus", [`${diff < 0 ? "−" : "+"}${formatDuration(Math.abs(diff))}`]);
+  }
+
+  function ruleText(site: SiteWeek) {
+    return site.rule ? formatRule(site.rule.minutes, site.rule.periodMinutes) : i18n.t("noRule");
   }
 
   function toggleFilter(domain: string) {
     filter = filter === domain ? null : domain;
   }
 
-  async function paintPeak() {
-    if (!peak) {
+  async function addSite(domain: string) {
+    if (snapshot.config.sites.some((site) => site.domain === domain)) {
       return;
     }
 
-    snapshot.config.schedule = paintWorkdays(config.schedule, peak.from, peak.to);
-    preview = false;
-    await saveConfig(snapshot.config);
-  }
-
-  async function addSite(domain: string) {
-    snapshot.config.sites.push({ domain, quotaMinutes: 30, followSchedule: true });
+    snapshot.config.sites.push(newSiteRule(domain));
     await saveConfig(snapshot.config);
   }
 </script>
@@ -247,23 +226,41 @@
       <p class="empty">{i18n.t("emptyWeek")}</p>
     </section>
   {:else}
-    <div class="hero">
-      <div><span class="num doto">{week.tries}</span><span class="label">{i18n.t("blockedAttempts")}</span></div>
-      <div><span class="num doto">{week.escapes}/{MAX_ESCAPES * 7}</span><span class="label">{i18n.t("fiveMinuteUnlocks")}</span></div>
-    </div>
+    <section class="card hero">
+      <div class="stat">
+        <span class="label">{i18n.t("total")}</span>
+        <span class="num doto">{formatDuration(week.total)}</span>
+        <span class="meta">
+          {i18n.t("dailyAverage", [formatDuration(week.total / elapsed)])}
+          {#if previousRecorded}
+            <br />{i18n.t("versus", [`${week.total < previous.total ? "−" : "+"}${formatDuration(Math.abs(week.total - previous.total))}`])}
+          {/if}
+        </span>
+      </div>
+      <div class="stat">
+        <span class="label">{i18n.t("blockedAttempts")}</span>
+        <span class="num doto">{week.tries}</span>
+        <span class="meta">{i18n.t("blockedAttemptsHelp")}</span>
+      </div>
+      <div class="stat wide">
+        <span class="label">{i18n.t("usageBySite")}</span>
+        <span class="letters" aria-hidden="true">{#each WEEKDAYS as name (name)}<span>{name.charAt(0)}</span>{/each}</span>
+        <span class="meta">{i18n.t("usageHelp")}</span>
+      </div>
+    </section>
 
     <section class="card">
       <div class="label head"><span>{i18n.t("usageBySite")}</span><span>{filter ? i18n.t("filteredMap", [filter]) : i18n.t("filterHint")}</span></div>
-      <p class="note">{i18n.t("usageHelp")}</p>
-
       <ul class="sites">
-        {#each week.sites as site (site.domain)}
+        {#each visibleSites as site (site.domain)}
           {@const scale = barScale(site)}
+          {@const peakDay = Math.max(...site.days)}
+          {@const zeroRule = site.rule?.minutes === 0}
           <li>
             <button class="site" class:on={filter === site.domain} onclick={() => toggleFilter(site.domain)}>
-              <span class="domain">{site.domain}<small>{quotaText(site)}</small></span>
-              {#if site.quota === 0}
-                <span class="total off">{i18n.t("blocked")}</span>
+              <span class="domain">{site.domain}<small>{ruleText(site)}</small></span>
+              {#if zeroRule}
+                <span class="total text">{i18n.t("alwaysBlockedLower")}</span>
               {:else}
                 <span class="total doto">{formatDuration(site.total)}</span>
               {/if}
@@ -271,43 +268,24 @@
                 {#each site.days as seconds, day (day)}
                   {#if day >= elapsed}
                     <span></span>
-                  {:else if site.quota === 0}
-                    <span class="count" class:zero={!site.tries[day]}>{site.tries[day] || "·"}</span>
                   {:else}
                     <i
-                      class:full={site.exhausted[day]}
+                      class:peak={seconds > 0 && seconds === peakDay}
                       class:zero={seconds === 0}
                       style:height="{Math.max(1, (seconds / scale) * 40)}px"
                       title="{WEEKDAYS[day]} · {formatDuration(seconds)}"
                     ></i>
                   {/if}
                 {/each}
-                {#if site.quota}
-                  <span class="quota" style:bottom="{((site.quota * 60) / scale) * 40}px"></span>
-                {/if}
               </span>
               <span class="meta">
-                {#if site.quota === 0}
-                  {i18n.t("attempts", sum(site.tries))}
-                {:else}
-                  {i18n.t("dailyAverage", [formatDuration(site.total / elapsed)])}
-                  {#if versus(site)}<br />{versus(site)}{/if}
-                {/if}
+                {i18n.t("attempts", sum(site.tries))}
+                {#if versus(site)}<br />{versus(site)}{/if}
               </span>
             </button>
           </li>
         {/each}
       </ul>
-
-      <div class="sum">
-        <span class="label">{i18n.t("total")}</span>
-        <span class="total doto">{formatDuration(week.total)}</span>
-        <span class="letters" aria-hidden="true">{#each WEEKDAYS as name (name)}<span>{name.charAt(0)}</span>{/each}</span>
-        <span class="meta">
-          {i18n.t("dailyAverage", [formatDuration(week.total / elapsed)])}
-          {#if previousRecorded}<br />{i18n.t("versus", [`${week.total < previous.total ? "−" : "+"}${formatDuration(Math.abs(week.total - previous.total))}`])}{/if}
-        </span>
-      </div>
     </section>
 
     <section class="card">
@@ -323,8 +301,6 @@
               {@const size = dotSize(day, slot)}
               <span
                 class="cell"
-                class:painted={painted(day, slot)}
-                class:proposed={proposed(day, slot)}
                 class:six={slot % 12 === 0}
                 role="presentation"
                 onpointerenter={() => (hovered = { day, slot })}
@@ -350,33 +326,23 @@
         {:else}
           <span><i class="dot legend"></i>{i18n.t("usageLegend")}</span>
           <span><i class="try legend"></i>{i18n.t("attemptLegend")}</span>
-          <span><i class="paint legend"></i>{i18n.t("paintLegend")}</span>
         {/if}
       </p>
     </section>
 
-    {#if peak || tries || quota}
+    {#if peak || tries}
       <section class="card">
         <div class="label head"><span>{i18n.t("insights")}</span></div>
         <ul class="insights">
           {#if peak}
             <li>
               <p>{i18n.t("peakInsight", [slotLabel(peak.from), slotLabel(peak.to), formatDuration(peak.seconds)])}</p>
-              <button class="act" onpointerenter={() => (preview = true)} onpointerleave={() => (preview = false)} onclick={paintPeak}>
-                {i18n.t("paintPeak", [slotLabel(peak.from), slotLabel(peak.to)])}
-              </button>
             </li>
           {/if}
           {#if tries}
             <li>
-              <p>{i18n.t("triesInsight", [tries.domain, tries.count, tries.atHour, slotLabel(tries.hour * 2), slotLabel((tries.hour + 1) * 2)])}</p>
-              <button class="act" onclick={() => toggleFilter(tries.domain)}>{filter === tries.domain ? i18n.t("viewAll") : i18n.t("viewOnly", [tries.domain])}</button>
-            </li>
-          {/if}
-          {#if quota}
-            <li>
-              <p>{i18n.t("quotaInsight", [quota.domain, quota.days, elapsed, slotLabel(quota.slot)])}</p>
-              <button class="act" onclick={() => toggleFilter(quota.domain)}>{filter === quota.domain ? i18n.t("viewAll") : i18n.t("viewOnly", [quota.domain])}</button>
+              <p>{i18n.t("triesInsight", [tries.domain, tries.count, slotLabel(tries.hour * 2), slotLabel((tries.hour + 1) * 2)])}</p>
+              <button class="act" onclick={() => toggleFilter(tries.domain)}>{filter === tries.domain ? i18n.t("allSites") : i18n.t("viewOnly", [tries.domain])}</button>
             </li>
           {/if}
         </ul>
@@ -421,7 +387,7 @@
 
 <style>
   main {
-    max-width: 780px;
+    max-width: 820px;
     margin: 0 auto;
     padding: 32px 20px 48px;
     display: flex;
@@ -436,11 +402,13 @@
   }
 
   .link {
-    font-size: 11px;
+    font-size: 10px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--mute);
+    letter-spacing: 0.1em;
+    color: var(--soft);
     text-decoration: none;
+    transition: color 0.16s;
   }
 
   .link:hover {
@@ -465,7 +433,8 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: 12px;
+    font-size: 11px;
+    color: var(--soft);
   }
 
   .nav button {
@@ -474,230 +443,263 @@
     border-radius: 50%;
     color: var(--soft);
     box-shadow: inset 0 0 0 1px var(--dim);
+    transition:
+      color 0.14s,
+      background-color 0.14s;
   }
 
   .nav button:hover:not(:disabled) {
-    color: var(--fg);
+    color: var(--ink);
+    background: var(--fg);
   }
 
   .nav button:disabled {
-    color: var(--dim);
-    cursor: default;
-  }
-
-  .hero {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-
-  .hero div {
-    background: var(--panel);
-    border-radius: 16px;
-    padding: 16px 18px;
-    box-shadow: inset 0 0 0 1px var(--line);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .num {
-    font-size: 36px;
-    line-height: 1;
+    opacity: 0.35;
   }
 
   .card {
     background: var(--panel);
-    border-radius: 16px;
-    padding: 16px 18px;
+    border-radius: 24px;
+    padding: 22px 24px;
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
-  .head {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .note,
   .empty {
-    margin: 8px 0 4px;
-    font-size: 11px;
-    color: var(--mute);
-    line-height: 1.5;
-  }
-
-  .empty {
-    color: var(--soft);
-    font-size: 12px;
-  }
-
-  .sites {
-    list-style: none;
-    margin: 8px 0 0;
-    padding: 0;
-  }
-
-  .site,
-  .sum {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 1fr 120px 188px 140px;
-    align-items: center;
-    gap: 16px;
-    padding: 12px 8px;
-    text-align: left;
-  }
-
-  .site {
-    border-top: 1px solid var(--line);
-    border-radius: 0;
-    transition: background-color 0.12s;
-  }
-
-  .site:hover {
-    background: var(--raised);
-  }
-
-  .site.on {
-    background: var(--raised);
-    box-shadow: inset 2px 0 0 var(--fg);
-  }
-
-  .sum {
-    border-top: 1px solid var(--dim);
-    padding-bottom: 0;
-  }
-
-  .domain {
+    margin: 0;
     font-size: 13px;
-    overflow-wrap: anywhere;
-  }
-
-  .domain small {
-    display: block;
-    margin-top: 3px;
-    font-size: 10px;
+    line-height: 1.6;
     color: var(--mute);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
 
-  .total {
-    font-size: 24px;
-    line-height: 1;
+  .hero {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr 1.4fr;
+    gap: 26px;
+    align-items: start;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .stat.wide {
+    padding-left: 24px;
+    border-left: 1px solid var(--line);
+  }
+
+  .num {
+    font-size: 44px;
+    line-height: 0.9;
+    letter-spacing: -0.015em;
     white-space: nowrap;
   }
 
-  .total.off {
-    font-family: inherit;
-    font-size: 12px;
-    color: var(--soft);
+  .meta {
+    font-size: 10.5px;
+    line-height: 1.55;
+    color: var(--mute);
   }
 
-  .bars,
   .letters {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     gap: 6px;
+    padding: 8px 0;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--soft);
+  }
+
+  .letters span {
+    text-align: center;
+    padding: 4px 0;
+    border-radius: 7px;
+    background: var(--raised);
+  }
+
+  .label.head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    color: var(--soft);
+  }
+
+  .label.head span:last-child {
+    color: var(--mute);
+    letter-spacing: 0.06em;
+  }
+
+  .sites {
+    list-style: none;
+    margin: 14px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sites li {
+    border-top: 1px solid var(--line);
+  }
+
+  .sites li:first-child {
+    border-top: 0;
+  }
+
+  .site {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 104px auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 18px;
+    row-gap: 7px;
+    padding: 14px 4px;
+    text-align: left;
+    border-radius: 12px;
+    transition: background-color 0.16s;
+  }
+
+  .site:hover {
+    background: #101010;
+  }
+
+  .site.on {
+    background: var(--raised);
+  }
+
+  .domain {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .domain small {
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    color: var(--mute);
+  }
+
+  .total {
+    grid-column: 3;
+    grid-row: 1;
+    font-size: 25px;
+    line-height: 1;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .total.text {
+    font-family: "Space Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--soft);
   }
 
   .bars {
-    position: relative;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
     height: 40px;
-    align-items: end;
+    gap: 5px;
+    align-self: end;
   }
 
   .bars i {
-    display: block;
-    background: var(--mute);
+    flex: 1;
+    border-radius: 3px 3px 1px 1px;
+    background: #6c6c6c;
+    transition: background-color 0.16s;
   }
 
-  .bars i.full {
+  .bars i.peak {
     background: var(--fg);
   }
 
   .bars i.zero {
-    background: var(--dim);
+    background: #232323;
   }
 
-  .bars .quota {
-    position: absolute;
-    left: -3px;
-    right: -3px;
-    border-top: 1px dashed var(--mute);
+  .bars span {
+    flex: 1;
+    height: 1px;
+    background: #1d1d1d;
   }
 
-  .count {
-    font-size: 11px;
-    text-align: center;
+  .site .meta {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-right: 0;
   }
-
-  .count.zero {
-    color: var(--dim);
-  }
-
-  .letters {
-    font-size: 9px;
-    color: var(--mute);
-    text-align: center;
-    text-transform: uppercase;
-  }
-
-  .meta {
-    font-size: 11px;
-    color: var(--soft);
-    line-height: 1.6;
-    text-align: right;
-  }
-
 
   .map {
     display: grid;
-    grid-template-columns: 34px 1fr;
-    row-gap: 4px;
-    margin-top: 14px;
-    align-items: center;
+    grid-template-columns: 36px minmax(0, 1fr);
+    row-gap: 5px;
+    margin-top: 16px;
   }
 
   .hours {
+    grid-column: 2;
     display: grid;
     grid-template-columns: repeat(8, 1fr);
-    font-size: 10px;
-    color: #4a4a4a;
+    font-size: 9px;
+    color: var(--mute);
+    letter-spacing: 0.04em;
+    padding-bottom: 2px;
+  }
+
+  .hours span:not(:first-child) {
+    text-align: right;
   }
 
   .day {
-    font-size: 11px;
+    font-size: 10px;
+    line-height: 1;
+    color: var(--mute);
+    align-self: center;
     text-transform: uppercase;
-    color: var(--soft);
   }
 
   .slots {
     display: grid;
-    grid-template-columns: repeat(48, 1fr);
+    grid-template-columns: repeat(48, minmax(0, 1fr));
+    align-items: center;
+    justify-items: center;
+    height: 22px;
+    position: relative;
+  }
+
+  .slots::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, #171717 0 1px, transparent 1px calc(100% / 8));
+    pointer-events: none;
   }
 
   .cell {
-    height: 16px;
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 22px;
     display: grid;
     place-items: center;
-  }
-
-  .cell.six {
-    box-shadow: inset 1px 0 #1c1c1c;
-  }
-
-  .cell.painted {
-    background: #181818;
-  }
-
-  .cell.proposed {
-    background: repeating-linear-gradient(135deg, #2a2a2a 0 2px, transparent 2px 5px);
-  }
-
-  .cell:hover {
-    outline: 1px solid var(--mute);
   }
 
   .dot {
@@ -708,56 +710,59 @@
 
   .try {
     display: block;
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    box-shadow: inset 0 0 0 1px var(--soft);
+    box-shadow: inset 0 0 0 1.5px var(--soft);
   }
 
   .hover {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 16px;
-    min-height: 18px;
-    margin: 12px 0 0 34px;
-    font-size: 11px;
+    align-items: center;
+    gap: 10px 20px;
+    min-height: 30px;
+    margin: 16px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 10px;
     color: var(--mute);
   }
 
   .hover b {
     color: var(--fg);
-    font-weight: 400;
+    font-weight: 700;
   }
 
-  .legend {
-    display: inline-block;
-    vertical-align: middle;
-    margin-right: 6px;
+  .hover span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
   }
 
-  .dot.legend {
+  .legend.dot {
     width: 7px;
     height: 7px;
   }
 
-  .paint.legend {
-    width: 14px;
-    height: 9px;
-    background: #181818;
+  .legend.try {
+    width: 6px;
+    height: 6px;
   }
 
-  .insights,
-  .others {
+  .insights {
     list-style: none;
-    margin: 6px 0 0;
+    margin: 14px 0 0;
     padding: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   .insights li {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 20px;
+    display: flex;
+    justify-content: space-between;
     align-items: center;
+    gap: 22px;
     padding: 12px 0;
     border-top: 1px solid var(--line);
   }
@@ -766,57 +771,69 @@
     border-top: 0;
   }
 
-  .insights p,
-  .text {
+  .insights p {
     margin: 0;
     font-size: 12px;
+    line-height: 1.6;
     color: var(--soft);
-    line-height: 1.65;
   }
 
-
   .act {
-    display: inline-block;
-    padding: 8px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    height: 34px;
+    padding: 0 15px;
     border-radius: 99px;
-    box-shadow: inset 0 0 0 1px var(--fg);
-    font-size: 11px;
-    white-space: nowrap;
-    color: var(--fg);
+    background: var(--fg);
+    color: var(--ink);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     text-decoration: none;
+    cursor: pointer;
     transition:
-      background-color 0.12s,
-      color 0.12s;
+      background-color 0.16s,
+      transform 0.16s var(--ease);
   }
 
   .act:hover {
-    background: var(--fg);
-    color: var(--bg);
+    background: #ffffff;
+  }
+
+  .act:active {
+    transform: scale(0.98);
   }
 
   .act.ghost {
-    box-shadow: inset 0 0 0 1px var(--dim);
-    color: var(--soft);
-  }
-
-  .act.ghost:hover:not(:disabled) {
     background: none;
     color: var(--fg);
-    box-shadow: inset 0 0 0 1px var(--fg);
+    box-shadow: inset 0 0 0 1px #3a3a3a;
+  }
+
+  .act.ghost:hover {
+    background: var(--raised);
   }
 
   .act.disabled,
   .act:disabled {
-    pointer-events: none;
     opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .others {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
   }
 
   .others li {
     display: grid;
-    grid-template-columns: 1fr auto 80px;
-    gap: 18px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    padding: 8px 0;
+    gap: 16px;
+    padding: 11px 0;
     border-top: 1px solid var(--line);
     font-size: 12px;
   }
@@ -825,35 +842,35 @@
     border-top: 0;
   }
 
-  .others span {
-    color: var(--soft);
-    overflow-wrap: anywhere;
-  }
-
   .others b {
-    font-weight: 400;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
 
   .add {
-    height: 26px;
+    height: 30px;
+    padding: 0 12px;
     border-radius: 99px;
-    box-shadow: inset 0 0 0 1px var(--dim);
-    font-size: 10px;
-    text-transform: uppercase;
+    box-shadow: inset 0 0 0 1px #3a3a3a;
     color: var(--soft);
+    font-size: 10px;
+    font-weight: 700;
+    transition:
+      color 0.14s,
+      background-color 0.14s;
   }
 
   .add:hover {
-    color: var(--fg);
-    box-shadow: inset 0 0 0 1px var(--fg);
+    color: var(--ink);
+    background: var(--fg);
   }
 
   .receipt {
     display: grid;
-    grid-template-columns: 270px 1fr;
+    grid-template-columns: 270px minmax(0, 1fr);
     gap: 24px;
+    align-items: center;
     margin-top: 14px;
-    align-items: start;
   }
 
   .receipt img,
@@ -861,35 +878,60 @@
     display: block;
     width: 270px;
     height: 338px;
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px var(--dim);
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px var(--line);
+    object-fit: cover;
+  }
+
+  .placeholder {
+    background: #080808;
+  }
+
+  .text {
+    margin: 0 0 16px;
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--soft);
+    max-width: 44ch;
   }
 
   .buttons {
     display: flex;
-    gap: 8px;
-    margin: 16px 0 12px;
+    flex-wrap: wrap;
+    gap: 9px;
   }
 
   .file {
-    margin: 0;
+    margin: 12px 0 0;
     font-size: 10px;
     color: var(--mute);
   }
 
-  @media (max-width: 640px) {
-    .site,
-    .sum {
-      grid-template-columns: 1fr auto;
+  @media (max-width: 680px) {
+    .hero {
+      grid-template-columns: 1fr 1fr;
     }
 
-    .bars,
-    .letters {
+    .stat.wide {
       grid-column: 1 / -1;
+      padding-left: 0;
+      padding-top: 16px;
+      border-left: 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .site {
+      grid-template-columns: minmax(0, 1fr) 84px auto;
+      column-gap: 12px;
     }
 
     .receipt {
       grid-template-columns: 1fr;
+    }
+
+    .insights li {
+      flex-direction: column;
+      align-items: flex-start;
     }
   }
 </style>

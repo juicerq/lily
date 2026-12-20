@@ -35,6 +35,30 @@ export function formatMinutes(minutes: number) {
   return formatDuration(minutes * 60);
 }
 
+export function formatPeriod(minutes: number) {
+  return formatDuration(minutes * 60);
+}
+
+export function formatRule(minutes: number, periodMinutes: number) {
+  return i18n.t("ruleShort", [formatMinutes(minutes), formatPeriod(periodMinutes)]);
+}
+
+export function formatCountdown(totalSeconds: number) {
+  const seconds = Math.max(0, Math.ceil(totalSeconds));
+
+  if (seconds >= 3600) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+
+    return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  }
+
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+
+  return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+}
+
 export function formatClock(timestamp: number, now: Date) {
   const date = new Date(timestamp);
   const clock = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
