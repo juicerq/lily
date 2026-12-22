@@ -1,7 +1,7 @@
 import { i18n } from "#i18n";
 import { browser, type Browser } from "wxt/browser";
 
-import { addTime, updateDay as writeDay } from "@/lib/history";
+import { addTime, addTry, updateDay as writeDay } from "@/lib/history";
 import { loadJournal, observe, saveJournal } from "@/lib/journal";
 import { hostOf, matchSite, normalizeDomain, statusOf } from "@/lib/rules";
 import { loadSnapshot, type Snapshot } from "@/lib/snapshot";
@@ -304,11 +304,8 @@ export default defineBackground({
 
         await browser.tabs.update(details.tabId, { url: target.url });
         await updateDay({
-          now,
-          change: (record) => ({
-            ...record,
-            tries: [...record.tries, { domain: target.domain, at: now.getTime(), reason: target.reason }],
-          }),
+          now: new Date(details.timeStamp),
+          change: (record) => addTry(record, { domain: target.domain, at: details.timeStamp, reason: target.reason }),
         });
       });
     });

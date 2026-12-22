@@ -51,7 +51,7 @@ Assim o ciclo começa no primeiro uso depois de expirar. Se a aba continua ativa
 | Histórico | Um registro por dia em `storage.local`, chave `day:AAAA-MM-DD`, guardado por 84 dias. Guarda segundos por meia hora de cada site da lista, tempo total por domínio fora da lista e tentativas bloqueadas com motivo `always` ou `limit`. |
 | Fora da lista | Conta com as mesmas regras de foco e ociosidade, por domínio sem `www.`, sem divisão por meia hora. Não tem regra nem ciclo, não entra no extrato. |
 | Post isolado | Link de post do X (`/status/<id>`) ou do Instagram (`/p/`, `/reel/`, `/tv/`) mostra "Ver só este post" na tela de bloqueio. Link de perfil do Instagram (`/<user>`) mostra "Ver só este perfil", com o cabeçalho e a grade de posts recentes do embed de perfil. O post abre num iframe do embed oficial. Links do embed abrem em aba nova e caem no bloqueio. Um link que navega dentro do iframe deixa o quadro em branco, porque o X e o Instagram recusam iframe nas outras páginas. Não conta tempo nem libera o site. |
-| Tentativa | Navegação para um site bloqueado que a Lily redireciona. Mudanças de estado com a aba já aberta não contam. |
+| Tentativa | Navegação para um site bloqueado que a Lily redireciona. Mudanças de estado com a aba já aberta não contam. O navegador pode avisar a mesma visita mais de uma vez, então avisos do mesmo site com menos de 1s entre eles contam como uma tentativa. |
 | Migração | Configurações antigas (`schedule`, `quotaMinutes`, `followSchedule`, `escape`) são convertidas: cota 0 vira `minutes: 0, periodMinutes: 60`; cota positiva vira `minutes: min(cota, 1439), periodMinutes: 1440`; sites sem cota são ignorados. Uso diário antigo é descartado e começa vazio. |
 
 ## Arquitetura

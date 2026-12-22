@@ -5,6 +5,8 @@ import { SLOTS_PER_DAY, dayKey, slotOf, slotStart } from "@/lib/time";
 
 export const HISTORY_DAYS = 84;
 
+const REPEAT_MS = 1000;
+
 const PREFIX = "day:";
 
 const Seconds = v.pipe(v.number(), v.minValue(0));
@@ -106,6 +108,12 @@ export function addTime(record: DayRecord, input: { domain: string; listed: bool
   }
 
   return { ...record, slots: { ...record.slots, [input.domain]: slots } };
+}
+
+export function addTry(record: DayRecord, attempt: DayRecord["tries"][number]): DayRecord {
+  const repeated = record.tries.some(({ domain, at }) => domain === attempt.domain && Math.abs(attempt.at - at) < REPEAT_MS);
+
+  return repeated ? record : { ...record, tries: [...record.tries, attempt] };
 }
 
 export function listedTotal(record: DayRecord | null) {
