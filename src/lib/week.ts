@@ -19,6 +19,8 @@ export interface WeekSummary {
 }
 
 const PEAK_SLOTS = 4;
+const DOT_MINUTES = [5, 10, 15, 30, 60];
+const MAX_DOTS = 32;
 const WORKDAYS = [0, 1, 2, 3, 4];
 
 function sum(values: number[]) {
@@ -87,6 +89,55 @@ export function slotTries(record: DayRecord | null, slot: number, domain: string
   return (record?.tries ?? []).filter((entry) => slotOf(new Date(entry.at)) === slot && (domain === null || entry.domain === domain));
 }
 
+export function hourSeconds(record: DayRecord | null, hour: number, domain: string | null) {
+  return slotSeconds(record, hour * 2, domain) + slotSeconds(record, hour * 2 + 1, domain);
+}
+
+export function hourTries(record: DayRecord | null, hour: number, domain: string | null) {
+  return [...slotTries(record, hour * 2, domain), ...slotTries(record, hour * 2 + 1, domain)];
+}
+
+export function hourPeak(days: (DayRecord | null)[]) {
+  const hours = days.flatMap((record) => Array.from({ length: 24 }, (_, hour) => hourSeconds(record, hour, null)));
+
+  return Math.max(30 * 60, ...hours);
+}
+
+export function dayTotals(sites: SiteWeek[]) {
+  return Array.from({ length: 7 }, (_, day) => sum(sites.map((site) => site.days[day] ?? 0)));
+}
+
+export function heaviestDay(totals: number[]) {
+  const peak = Math.max(...totals);
+
+  if (totals.filter((seconds) => seconds > 0).length < 2) {
+    return null;
+  }
+
+  return totals.indexOf(peak);
+}
+
+export function dotMinutes(totals: number[]) {
+  const minutes = Math.max(...totals) / 60;
+
+  return DOT_MINUTES.find((unit) => minutes / unit <= MAX_DOTS) ?? 60;
+}
+
+export function dayDots(sites: SiteWeek[], day: number, unit: number) {
+  let seconds = 0;
+  let placed = 0;
+
+  return sites.flatMap((site) => {
+    seconds += site.days[day] ?? 0;
+
+    const count = Math.round(seconds / 60 / unit) - placed;
+
+    placed += count;
+
+    return Array.from({ length: count }, () => site.domain);
+  });
+}
+
 export function busiest(week: WeekSummary) {
   const windows = Array.from({ length: SLOTS_PER_DAY - PEAK_SLOTS + 1 }, (_, from) => {
     let seconds = 0;
@@ -107,31 +158,6 @@ export function busiest(week: WeekSummary) {
   }
 
   return { from: best.from, to: best.from + PEAK_SLOTS, seconds: best.seconds };
-}
-
-export function triesPeak(week: WeekSummary) {
-  const site = week.sites.toSorted((a, b) => sum(b.tries) - sum(a.tries)).at(0);
-  const count = site ? sum(site.tries) : 0;
-
-  if (!site || count < 3) {
-    return null;
-  }
-
-  const hours = Array.from({ length: 24 }, () => 0);
-
-  for (const record of week.days) {
-    for (const entry of record?.tries ?? []) {
-      if (entry.domain === site.domain) {
-        const hour = new Date(entry.at).getHours();
-
-        hours[hour] = (hours[hour] ?? 0) + 1;
-      }
-    }
-  }
-
-  const peak = Math.max(...hours);
-
-  return { domain: site.domain, count, hour: hours.indexOf(peak) };
 }
 
 export function outside(days: (DayRecord | null)[], config: Config, limit: number) {

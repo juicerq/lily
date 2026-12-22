@@ -81,3 +81,17 @@ export function formatWeek(monday: Date) {
 export function formatWeekday(date: Date) {
   return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(date).replace(/\.$/, "");
 }
+
+export function formatWeekdayLong(date: Date) {
+  const name = new Intl.DateTimeFormat(locale, { weekday: "long" }).format(date);
+
+  return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
+}
+
+export function ringDots(minutes: number) {
+  if (minutes === 0) {
+    return 10;
+  }
+
+  return minutes >= 5 && minutes <= 30 ? minutes : 24;
+}

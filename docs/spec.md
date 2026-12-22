@@ -59,14 +59,14 @@ Assim o ciclo começa no primeiro uso depois de expirar. Se a aba continua ativa
 | Parte | Responsabilidade |
 |---|---|
 | `background` | Único dono do uso (`usage` e `session`). Conta tempo por eventos, agenda alarmes, redireciona abas bloqueadas, notifica. |
-| `options` | Único dono da configuração (`config`). Grava direto no `storage.local` a cada mudança; ao mudar o período ou remover um site grava `config` e `usage` na mesma chamada. |
-| `week` | Página da semana: uso por site, mapa de meias horas, destaques, sites fora da lista e extrato em PNG de 1080 × 1350. Só lê o histórico. Grava a configuração ao adicionar um site. |
+| `options` | Único dono da configuração (`config`). A apresentação só aparece com a lista vazia. Grava direto no `storage.local` a cada mudança; ao mudar o período ou remover um site grava `config` e `usage` na mesma chamada. |
+| `week` | Página da semana: total, coluna de pontos por dia, tabela de sites por dia, mapa por hora, sites fora da lista e extrato em PNG de 1080 × 1350. Escolher um site destaca os dados dele nos três blocos, sem mudar o total. Só lê o histórico. Grava a configuração ao adicionar um site. |
 | `popup` | Só lê. Abre lendo o storage em uma chamada, sem esperar o background. |
-| `blocked` | Mostra a contagem para o novo ciclo, o medidor de uso e pausa e a regra. Volta sozinha para a URL quando o site libera. Mostra um post do X ou do Instagram, ou um perfil do Instagram, pelo embed oficial, sem liberar o site. |
+| `blocked` | Mostra a contagem para o novo ciclo, um campo de até 60 pontos com uso, pausa e momento atual do ciclo, e a regra. Volta sozinha para a URL quando o site libera. Mostra um post do X ou do Instagram, ou um perfil do Instagram, pelo embed oficial, sem liberar o site. |
 | `lib/rules` | Funções puras: dado config, uso, sessão e horário, devolve o estado de cada site. Usadas por todas as partes. |
 | `lib/usage` | Resolve e grava ciclos por domínio; limpa ciclo ao remover ou trocar o período. |
 | `lib/history` | Lê e grava os registros diários. Só o background grava. Apaga registros com mais de 84 dias na primeira gravação de cada dia. |
-| `lib/week` | Funções puras que resumem uma semana: totais, maior bloco de uso, tentativas e domínios fora da lista. |
+| `lib/week` | Funções puras que resumem uma semana: totais, dia mais pesado, pontos por dia, maior bloco de uso, tentativas por hora e domínios fora da lista. O valor do ponto é o menor entre 5, 10, 15, 30 e 60 min que mantém o maior dia em até 32 pontos. |
 | `lib/receipt` | Desenha o extrato da semana num canvas. |
 | `lib/journal` | Registro em `storage.local.journal`, últimos 300 eventos. Só o background grava: virada do dia, site bloqueado ou liberado, storage inválido. Grava só quando algo muda. |
 | `lib/diagnostics` | Monta o relatório que as opções copiam: relógio com fuso, ciclos, sessão, estado de cada site, alarmes e journal, tudo em hora local com offset. |

@@ -10,7 +10,7 @@ Extensão para Firefox e Zen, com interface em português do Brasil, inglês e e
 
 [Baixar a última versão](https://github.com/juicerq/lily/releases/latest) · [Regras e arquitetura](docs/spec.md) · [Licença MIT](LICENSE)
 
-![Configurações da Lily com a proposta de minutos por ciclo, regras por site e preferências](docs/images/options.png)
+![Configurações da Lily com minutos por ciclo, regras por site e preferências](docs/images/options.png)
 
 O idioma acompanha o navegador, com inglês para idiomas não suportados. Datas usam o idioma da interface; horários continuam em 24 horas, no fuso local, e a semana começa na segunda-feira.
 
@@ -25,15 +25,15 @@ Defina quanto tempo cada site pode ocupar em um ciclo: por exemplo, 10 minutos d
 
 ### Semana
 
-A página da semana mostra quanto tempo você passou em cada site, dia a dia, e o mapa de meias horas com uso e tentativas bloqueadas. Os destaques apontam seu maior bloco de uso e onde um site foi mais barrado. O extrato vira uma imagem PNG para baixar ou copiar, só com os sites da lista.
+A página da semana abre com o total e uma coluna de pontos por dia, em que cada ponto vale alguns minutos. A tabela mostra o tempo e as tentativas bloqueadas de cada site em cada dia, e o mapa mostra em que horas isso aconteceu. Clique num site para destacar só os dados dele. O extrato vira uma imagem PNG para baixar ou copiar, só com os sites da lista.
 
-![Página da semana com uso por site, mapa de meias horas, destaques e recibo em PNG](docs/images/week.png)
+![Página da semana com colunas de pontos por dia, tabela por site e dia, mapa de horas e recibo em PNG](docs/images/week.png)
 
 Abra pelo popup ou pelas configurações. O histórico guarda as últimas 12 semanas.
 
 ### Na barra do navegador
 
-O popup mostra o tempo restante da aba atual no ciclo, a regra de cada site e quando o próximo ciclo começa.
+O popup mostra o tempo restante da aba atual no ciclo, com um ponto por minuto em limites de 5 a 30 minutos, a regra de cada site e quando o próximo ciclo começa.
 
 <img src="docs/images/popup.png" width="340" alt="Popup da Lily com 6 minutos restantes no Twitch neste ciclo e a regra de 10 minutos a cada 1 hora">
 
@@ -41,7 +41,7 @@ O popup mostra o tempo restante da aba atual no ciclo, a regra de cada site e qu
 
 A tela de bloqueio mostra a contagem para o próximo ciclo, quanto tempo do ciclo é uso e quanto é pausa, e explica a regra do site. Se alguém mandou um post do X ou do Instagram, "Ver só este post" mostra só aquele post, sem feed e sem liberar o site. Um perfil do Instagram abre do mesmo jeito, com "Ver só este perfil".
 
-![Tela de bloqueio do YouTube com contagem para o novo ciclo, medidor de uso e pausa e opção de fechar a aba](docs/images/blocked.png)
+![Tela de bloqueio do YouTube com contagem para o novo ciclo, pontos de uso e pausa do ciclo e opção de fechar a aba](docs/images/blocked.png)
 
 As capturas usam a interface real da extensão com dados de exemplo.
 

@@ -23,15 +23,15 @@ Set how much time each site may take in a cycle: for example, 10 minutes of YouT
 
 ### Your week
 
-The week page shows your time on each site, day by day, and a half-hour map of usage and blocked attempts. Highlights point to your biggest usage block and where a site was blocked most. Save or copy a PNG receipt showing only listed sites.
+The week page opens with the total and one column of dots per day, where each dot stands for a few minutes. The table shows time and blocked attempts for each site on each day, and the map shows the hours when they happened. Click a site to highlight only its data. Save or copy a PNG receipt showing only listed sites.
 
-![Week page with usage by site, half-hour map, insights and PNG receipt](docs/images/week.png)
+![Week page with dot columns per day, a site by day table, an hour map and PNG receipt](docs/images/week.png)
 
 Open it from the popup or settings. History keeps the last 12 weeks.
 
 ### In the browser bar
 
-The popup shows the current tab’s time left in the cycle, each site’s rule and when the next cycle begins.
+The popup shows the current tab’s time left in the cycle, with one dot per minute for limits of 5 to 30 minutes, each site’s rule and when the next cycle begins.
 
 <img src="docs/images/popup.png" width="340" alt="Lily popup with 6 minutes left on Twitch in this cycle and the rule of 10 minutes every 1 hour">
 
@@ -39,7 +39,7 @@ The popup shows the current tab’s time left in the cycle, each site’s rule a
 
 The block page shows the countdown to the next cycle, how much of the cycle is use and how much is pause, and explains the site’s rule. If someone shares an X or Instagram post, “View just this post” shows that post without the feed or unlocking the site. Instagram profiles work the same way with “View just this profile”.
 
-![YouTube block page with countdown to the new cycle, use and pause meter and close tab action](docs/images/blocked.png)
+![YouTube block page with countdown to the new cycle, dots for use and pause in the cycle and close tab action](docs/images/blocked.png)
 
 The screenshots use the real extension interface with sample data.
 

@@ -4,8 +4,8 @@
   import { browser } from "wxt/browser";
 
   import BudgetRing from "@/components/BudgetRing.svelte";
-  import Logo from "@/components/Logo.svelte";
   import Switch from "@/components/Switch.svelte";
+  import TopNav from "@/components/TopNav.svelte";
   import {
     PERIOD_OPTIONS,
     clampMinutes,
@@ -13,7 +13,7 @@
     type SiteRule,
   } from "@/lib/config";
   import { clockInfo, diagnose } from "@/lib/diagnostics";
-  import { formatClock, formatDuration, formatPeriod, formatRule } from "@/lib/format";
+  import { formatClock, formatDuration, formatPeriod, formatRule, ringDots } from "@/lib/format";
   import { describeEntry, loadJournal, type Journal } from "@/lib/journal";
   import { normalizeDomain, statusOf, type SiteStatus } from "@/lib/rules";
   import { loadSnapshot, type Snapshot } from "@/lib/snapshot";
@@ -111,16 +111,10 @@
         return i18n.t("statusAlways");
       }
 
-      const until = status.until ?? now.getTime();
-
-      return i18n.t("statusBlocked", [formatClock(until, now), formatDuration((until - now.getTime()) / 1000)]);
+      return i18n.t("backAt", [formatClock(status.until ?? now.getTime(), now)]);
     }
 
-    if (status.cycle) {
-      return i18n.t("statusFreeActive", [formatDuration(status.remaining)]);
-    }
-
-    return i18n.t("statusReady");
+    return status.cycle ? i18n.t("statusFreeActive", [formatDuration(status.remaining)]) : i18n.t("freeLeft", [formatDuration(status.remaining)]);
   }
 
   function ringLabel(site: SiteRule, status: SiteStatus) {
@@ -225,13 +219,14 @@
 </script>
 
 <main>
-  <nav class="top">
-    <Logo />
-    <div class="top-links">
-      <a class="top-link" href="/week.html">{i18n.t("activity")} <span aria-hidden="true">↗</span></a>
-    </div>
-  </nav>
+  <TopNav page="options" />
 
+  {#if config.sites.length}
+    <header class="title">
+      <h1 class="doto">{i18n.t("settings")}</h1>
+      <p>{i18n.t("tagline")}</p>
+    </header>
+  {:else}
   <header class="hero">
     <div class="hero-copy">
       <div class="label">{i18n.t("heroEyebrow")}</div>
@@ -286,15 +281,13 @@
       </div>
     </li>
   </ol>
+  {/if}
 
   {#if saveError}<p class="save-error" role="alert">{saveError}</p>{/if}
 
   <section class="panel sites-panel">
     <div class="panel-head">
-      <div>
-        <div class="label">{i18n.t("sites")}</div>
-        <h2>{i18n.t("rulesTitle")}</h2>
-      </div>
+      <h2>{i18n.t("rulesTitle")}</h2>
       <span class="panel-hint">{i18n.t("rulesHint")}</span>
     </div>
 
@@ -350,7 +343,7 @@
               </span>
             </div>
 
-            <BudgetRing value={info.ratio} size={38} dots={20} label={ringLabel(site, info.status)} />
+            <BudgetRing value={info.ratio} size={42} dots={ringDots(site.minutes)} label={ringLabel(site, info.status)} />
 
             <button
               type="button"
@@ -457,9 +450,9 @@
 <style>
   main {
     position: relative;
-    max-width: 920px;
+    max-width: 880px;
     margin: 0 auto;
-    padding: 28px 28px 56px;
+    padding: 28px 24px 56px;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -475,36 +468,24 @@
     z-index: -1;
   }
 
-  .top {
+  .title {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    min-height: 32px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    padding: 12px 2px 6px;
   }
 
-  .top-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 12px;
-    border-radius: 99px;
-    box-shadow: inset 0 0 0 1px #262626;
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--soft);
-    text-decoration: none;
-    transition:
-      color 0.16s,
-      box-shadow 0.16s,
-      background-color 0.16s;
+  .title h1 {
+    font-size: 44px;
+    line-height: 1;
   }
 
-  .top-link:hover {
-    color: var(--ink);
-    background: var(--fg);
-    box-shadow: inset 0 0 0 1px var(--fg);
+  .title p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--mute);
   }
 
   .hero {
@@ -564,7 +545,7 @@
   }
 
   .specimen-rule {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--soft);
   }
 
@@ -581,10 +562,9 @@
   }
 
   .specimen-unit {
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1.35;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
+
     color: var(--mute);
     max-width: 8ch;
   }
@@ -611,7 +591,7 @@
 
   .specimen-foot {
     padding-top: 11px;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--mute);
     letter-spacing: 0.02em;
   }
@@ -649,7 +629,7 @@
 
   .steps p {
     margin: 3px 0 0;
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.55;
     color: var(--mute);
   }
@@ -683,14 +663,14 @@
   }
 
   h2 {
-    margin: 5px 0 0;
-    font-size: 20px;
-    line-height: 1.2;
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.35;
     letter-spacing: -0.02em;
   }
 
   .panel-hint {
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.4;
     color: var(--mute);
     text-align: right;
@@ -704,7 +684,7 @@
 
   .sites li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 38px auto;
+    grid-template-columns: minmax(0, 1fr) auto 42px auto;
     align-items: center;
     gap: 18px;
     padding: 16px 0;
@@ -730,7 +710,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.4;
     color: var(--mute);
   }
@@ -829,13 +809,13 @@
   }
 
   .minutes-field span {
-    font-size: 10px;
+    font-size: 12px;
     color: var(--mute);
     letter-spacing: 0.02em;
   }
 
   .per {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--mute);
     white-space: nowrap;
   }
@@ -914,10 +894,8 @@
     padding: 0 11px;
     background: var(--fg);
     color: var(--ink);
-    font-size: 9.5px;
+    font-size: 12px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     white-space: nowrap;
   }
 
@@ -977,18 +955,18 @@
   }
 
   .add-row input::placeholder {
-    color: #6f6f6f;
+    color: var(--mute);
   }
 
   .add-submit {
     height: 38px;
     padding: 0 18px;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .error {
     margin: 10px 0 0 42px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--fg);
   }
 
@@ -1020,7 +998,7 @@
   .pref p {
     margin: 5px 0 0;
     max-width: 40ch;
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.6;
     color: var(--mute);
   }
@@ -1037,7 +1015,7 @@
   .facts li {
     position: relative;
     padding-left: 16px;
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.55;
     color: var(--soft);
   }
@@ -1076,7 +1054,7 @@
 
   .diag-meta {
     margin-left: auto;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--mute);
     letter-spacing: 0.02em;
   }
@@ -1113,16 +1091,14 @@
 
   .clock {
     margin: 0;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.5;
     color: var(--mute);
   }
 
   .copy {
     flex: none;
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
+    font-size: 12px;
     color: var(--soft);
     transition: color 0.14s;
   }
@@ -1143,7 +1119,7 @@
     gap: 12px;
     padding: 6px 0;
     border-top: 1px solid #161616;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.5;
     color: var(--soft);
   }
@@ -1155,7 +1131,7 @@
 
   .empty-events {
     margin: 12px 0 0;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--mute);
   }
 
@@ -1169,9 +1145,11 @@
     .specimen {
       max-width: 380px;
     }
+  }
 
+  @media (max-width: 690px) {
     .sites li {
-      grid-template-columns: minmax(0, 1fr) 38px auto;
+      grid-template-columns: minmax(0, 1fr) 42px auto;
     }
 
     .site-main {

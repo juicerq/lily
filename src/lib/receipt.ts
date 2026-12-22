@@ -1,7 +1,6 @@
 import { i18n } from "#i18n";
 import { WEEKDAYS, formatDuration, formatRule } from "@/lib/format";
-import { SLOTS_PER_DAY } from "@/lib/time";
-import { slotSeconds, slotTries, type SiteWeek, type WeekSummary } from "@/lib/week";
+import { hourPeak, hourSeconds, hourTries, type SiteWeek, type WeekSummary } from "@/lib/week";
 
 export const RECEIPT_SIZE = { width: 1080, height: 1350 };
 
@@ -63,11 +62,12 @@ function painter(ctx: CanvasRenderingContext2D) {
 function drawMap(ctx: CanvasRenderingContext2D, week: WeekSummary, top: number) {
   const { text, disc, ring } = painter(ctx);
   const gridLeft = LEFT + 64;
-  const cell = (RIGHT - gridLeft) / SLOTS_PER_DAY;
+  const cell = (RIGHT - gridLeft) / 24;
+  const scale = hourPeak(week.days);
   const row = 30;
 
-  for (const hour of [0, 6, 12, 18]) {
-    text(String(hour).padStart(2, "0"), gridLeft + hour * 2 * cell, top - 16, { font: mono(16), color: MUTE });
+  for (let hour = 0; hour < 24; hour += 3) {
+    text(`${hour}h`, gridLeft + (hour + 0.5) * cell, top - 16, { font: mono(16), color: MUTE, align: "center" });
   }
 
   week.days.forEach((record, day) => {
@@ -76,22 +76,19 @@ function drawMap(ctx: CanvasRenderingContext2D, week: WeekSummary, top: number) 
 
     text(WEEKDAYS[day] ?? "", LEFT, y + 19, { font: mono(19), color: SOFT });
 
-    for (let hour = 0; hour < 24; hour += 6) {
-      ctx.fillStyle = LINE;
-      ctx.fillRect(gridLeft + hour * 2 * cell, y, 1.5, height);
-    }
-
-    for (let slot = 0; slot < SLOTS_PER_DAY; slot++) {
-      const minutes = Math.min(30, slotSeconds(record, slot, null) / 60);
-      const x = gridLeft + slot * cell + cell / 2;
+    for (let hour = 0; hour < 24; hour++) {
+      const seconds = hourSeconds(record, hour, null);
+      const x = gridLeft + (hour + 0.5) * cell;
       const middle = y + height / 2;
 
-      if (minutes >= 0.5) {
-        ctx.globalAlpha = 0.4 + 0.6 * (minutes / 30);
-        disc(x, middle, 3 + (minutes / 30) * 5.5, FG);
-        ctx.globalAlpha = 1;
-      } else if (slotTries(record, slot, null).length) {
-        ring(x, middle, 3.8, SOFT);
+      if (seconds >= 30) {
+        disc(x, middle, Math.max(2.5, 8.5 * Math.sqrt(seconds / scale)), FG);
+      } else if (record) {
+        disc(x, middle, 1.5, "#333333");
+      }
+
+      if (hourTries(record, hour, null).length) {
+        ring(x, middle, 12, SOFT);
       }
     }
   });

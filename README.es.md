@@ -10,7 +10,7 @@ Extensión para Firefox y Zen, con interfaz monocromática y datos guardados en 
 
 [Descargar la última versión](https://github.com/juicerq/lily/releases/latest) · [Reglas y arquitectura (portugués)](docs/spec.md) · [Licencia MIT](LICENSE)
 
-![Ajustes de Lily con la propuesta de minutos por ciclo, reglas por sitio y preferencias](docs/images/options.png)
+![Ajustes de Lily con minutos por ciclo, reglas por sitio y preferencias](docs/images/options.png)
 
 Disponible en español, inglés y portugués de Brasil. La interfaz sigue el idioma del navegador y usa inglés para los idiomas no compatibles. Las fechas siguen el idioma de la interfaz; las horas se muestran en formato de 24 horas, en tu zona horaria local, y la semana empieza el lunes.
 
@@ -25,15 +25,15 @@ Define cuánto tiempo puede ocupar cada sitio en un ciclo: por ejemplo, 10 minut
 
 ### Tu semana
 
-La página de la semana muestra el tiempo en cada sitio, día a día, y el mapa de medias horas con uso e intentos bloqueados. Los destaques señalan tu mayor bloque de uso y dónde un sitio fue bloqueado más veces. Guarda o copia un recibo PNG que muestra solo los sitios de la lista.
+La página de la semana empieza con el total y una columna de puntos por día, en la que cada punto vale unos minutos. La tabla muestra el tiempo y los intentos bloqueados de cada sitio en cada día, y el mapa muestra a qué horas ocurrieron. Haz clic en un sitio para destacar solo sus datos. Guarda o copia un recibo PNG que muestra solo los sitios de la lista.
 
-![Página de la semana con uso por sitio, mapa de medias horas, destaques y recibo PNG](docs/images/week.png)
+![Página de la semana con columnas de puntos por día, tabla por sitio y día, mapa de horas y recibo PNG](docs/images/week.png)
 
 Ábrela desde la ventana emergente o la configuración. El historial conserva las últimas 12 semanas.
 
 ### En la barra del navegador
 
-La ventana emergente muestra el tiempo restante de la pestaña actual en el ciclo, la regla de cada sitio y cuándo empieza el próximo ciclo.
+La ventana emergente muestra el tiempo restante de la pestaña actual en el ciclo, con un punto por minuto en límites de 5 a 30 minutos, la regla de cada sitio y cuándo empieza el próximo ciclo.
 
 <img src="docs/images/popup.png" width="340" alt="Ventana emergente de Lily con 6 minutos restantes en Twitch en este ciclo y la regla de 10 minutos cada 1 hora">
 
@@ -41,7 +41,7 @@ La ventana emergente muestra el tiempo restante de la pestaña actual en el cicl
 
 La pantalla de bloqueo muestra la cuenta atrás para el próximo ciclo, cuánto del ciclo es uso y cuánto es pausa, y explica la regla del sitio. Si alguien comparte una publicación de X o Instagram, «Ver solo esta publicación» la muestra sin el feed ni permitir el acceso al sitio. Los perfiles de Instagram funcionan igual con «Ver solo este perfil».
 
-![Pantalla de bloqueo de YouTube con cuenta atrás para el nuevo ciclo, medidor de uso y pausa y opción de cerrar la pestaña](docs/images/blocked.png)
+![Pantalla de bloqueo de YouTube con cuenta atrás para el nuevo ciclo, puntos de uso y pausa del ciclo y opción de cerrar la pestaña](docs/images/blocked.png)
 
 Las capturas usan la interfaz real de la extensión con datos de ejemplo.
 

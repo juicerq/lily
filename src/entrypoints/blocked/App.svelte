@@ -12,6 +12,8 @@
 
   let { initial, url }: { initial: Snapshot; url: string | null } = $props();
 
+  const MAX_DOTS = 60;
+
   let snapshot = $state(untrack(() => initial));
   let now = $state(new Date());
   let showingPost = $state(false);
@@ -35,14 +37,13 @@
       return null;
     }
 
-    const periodMs = site.periodMinutes * 60_000;
-    const elapsed = Math.min(periodMs, Math.max(0, now.getTime() - status.cycle.start));
-    const usePercent = Math.min(100, (site.minutes / site.periodMinutes) * 100);
+    const total = Math.min(MAX_DOTS, site.periodMinutes);
+    const elapsed = (now.getTime() - status.cycle.start) / (site.periodMinutes * 60_000);
 
     return {
-      usePercent,
-      pausePercent: Math.max(0, 100 - usePercent),
-      progress: Math.min(100, (elapsed / periodMs) * 100),
+      total,
+      used: Math.max(1, Math.round((site.minutes / site.periodMinutes) * total)),
+      current: Math.min(total - 1, Math.max(0, Math.floor(elapsed * total))),
     };
   });
 
@@ -107,7 +108,6 @@
     {:else}
       <section class="wall" aria-label={i18n.t("blocked")}>
         <div class="eyebrow">
-          <span class="eyebrow-line" aria-hidden="true"></span>
           <span>{status.reason === "always" ? i18n.t("alwaysBlocked") : i18n.t("nextCycleIn")}</span>
         </div>
 
@@ -123,10 +123,10 @@
 
         {#if cycleView}
           <div class="cycle" role="img" aria-label={i18n.t("cycleAria", [formatMinutes(site.minutes), formatMinutes(site.periodMinutes)])}>
-            <div class="track" aria-hidden="true">
-              <div class="use" style="width: {cycleView.usePercent}%"></div>
-              <div class="pause" style="left: {cycleView.usePercent}%; width: {cycleView.pausePercent}%"></div>
-              <i class="marker" style="left: {cycleView.progress}%"></i>
+            <div class="field" aria-hidden="true">
+              {#each { length: cycleView.total } as _, index (index)}
+                <i class:used={index < cycleView.used} class:past={index >= cycleView.used && index < cycleView.current} class:now={index === cycleView.current}></i>
+              {/each}
             </div>
             <div class="cycle-labels" aria-hidden="true">
               <span><b>{formatMinutes(site.minutes)}</b> {i18n.t("cycleUse")}</span>
@@ -202,9 +202,7 @@
   }
 
   .domain {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
+    font-size: 13px;
     color: var(--soft);
   }
 
@@ -217,20 +215,9 @@
   }
 
   .eyebrow {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 11px;
+    font-size: 16px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
-    color: var(--soft);
-  }
-
-  .eyebrow-line {
-    width: 28px;
-    height: 1px;
-    background: var(--soft);
+    color: var(--fg);
   }
 
   .count {
@@ -256,54 +243,40 @@
 
   .cycle {
     margin-top: 44px;
-    max-width: 580px;
+    max-width: 460px;
   }
 
-  .track {
-    position: relative;
-    height: 10px;
-    border-radius: 99px;
-    background: #141414;
-    box-shadow: inset 0 0 0 1px #252525;
+  .field {
+    display: grid;
+    grid-template-columns: repeat(20, 1fr);
+    gap: 8px;
   }
 
-  .use {
-    position: absolute;
-    inset: 0 auto 0 0;
-    border-radius: 99px 0 0 99px;
+  .field i {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--unlit);
+  }
+
+  .field .past {
+    background: #6a6a6a;
+  }
+
+  .field .used {
     background: var(--fg);
-    transition: width 0.3s var(--ease);
   }
 
-  .pause {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    border-radius: 0 99px 99px 0;
-    background: repeating-linear-gradient(90deg, #343434 0 2px, transparent 2px 7px);
-    overflow: hidden;
-  }
-
-  .marker {
-    position: absolute;
-    top: -6px;
-    width: 2px;
-    height: 22px;
-    margin-left: -1px;
-    border-radius: 99px;
-    background: var(--fg);
-    box-shadow: 0 0 0 4px rgba(5, 5, 5, 0.9);
-    transition: left 0.4s linear;
+  .field .now {
+    background: var(--bg);
+    box-shadow: inset 0 0 0 2px var(--fg);
   }
 
   .cycle-labels {
     display: grid;
     grid-template-columns: auto 1fr auto;
     gap: 16px;
-    margin-top: 14px;
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.09em;
+    margin-top: 16px;
+    font-size: 12px;
     color: var(--mute);
   }
 
@@ -342,7 +315,7 @@
 
   .rule {
     margin: 8px 0 0;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.5;
     color: var(--mute);
   }
@@ -356,10 +329,8 @@
 
   .actions .pill {
     height: 46px;
-    padding: 0 24px;
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    padding: 0 26px;
+    font-size: 13px;
   }
 
   .post {

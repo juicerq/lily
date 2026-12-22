@@ -3,7 +3,7 @@
 
   const radius = $derived(size / 2);
   const orbit = $derived(size / 2 - Math.max(4, size * 0.08));
-  const dotRadius = $derived(Math.max(1.35, (orbit * 2 * Math.PI) / dots) * 0.27);
+  const dotRadius = $derived(Math.min(size * 0.068, Math.max(1.35, (orbit * 2 * Math.PI) / dots) * 0.27));
   const clamped = $derived(Math.min(1, Math.max(0, value)));
   const lit = $derived(clamped <= 0 ? 0 : Math.ceil(clamped * dots));
   const points = $derived(
@@ -33,7 +33,7 @@
   }
 
   .dot {
-    fill: #242424;
+    fill: var(--unlit);
     transition: fill 0.25s var(--ease);
   }
 

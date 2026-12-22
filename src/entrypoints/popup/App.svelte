@@ -6,7 +6,7 @@
   import BudgetRing from "@/components/BudgetRing.svelte";
   import Logo from "@/components/Logo.svelte";
   import { DEFAULT_PERIOD, newSiteRule, saveConfig } from "@/lib/config";
-  import { formatClock, formatDuration, formatMinutes, formatRule } from "@/lib/format";
+  import { formatClock, formatDuration, formatMinutes, formatRule, ringDots } from "@/lib/format";
   import { dayKey } from "@/lib/time";
   import { listedTotal, loadDays } from "@/lib/history";
   import { hostOf, matchSite, normalizeDomain } from "@/lib/rules";
@@ -41,7 +41,7 @@
       }
 
       return {
-        big: formatDuration((status.until ?? now.getTime()) - now.getTime()),
+        big: formatDuration(((status.until ?? now.getTime()) - now.getTime()) / 1000),
         label: i18n.t("untilNewCycle"),
         note: i18n.t("newCycleAt", [formatClock(status.until ?? now.getTime(), now)]),
         ratio: 0,
@@ -88,23 +88,13 @@
   }
 
   function rowValue(row: SiteRow) {
-    const { status, site } = row;
-
-    if (status.kind === "blocked") {
-      return status.reason === "always" ? i18n.t("always") : formatClock(status.until ?? now.getTime(), now);
-    }
-
-    return formatDuration(status.remaining);
-  }
-
-  function rowHint(row: SiteRow) {
     const { status } = row;
 
     if (status.kind === "blocked") {
-      return status.reason === "always" ? i18n.t("zeroMinuteRule") : i18n.t("newCycle");
+      return status.reason === "always" ? i18n.t("alwaysBlockedLower") : i18n.t("backAt", [formatClock(status.until ?? now.getTime(), now)]);
     }
 
-    return status.cycle ? i18n.t("remainingShort") : i18n.t("availableShort");
+    return i18n.t("freeLeft", [formatDuration(status.remaining)]);
   }
 
   async function addCurrent() {
@@ -150,7 +140,8 @@
         </div>
         <BudgetRing
           value={hero.ratio}
-          size={86}
+          size={108}
+          dots={ringDots(site.minutes)}
           label={status.kind === "free"
             ? i18n.t("ringRemaining", [formatDuration(status.remaining), formatMinutes(site.minutes)])
             : i18n.t("ringBlocked")}
@@ -178,7 +169,6 @@
   {#if others.length}
     <div class="section-head">
       <span class="label">{current ? i18n.t("otherSites") : i18n.t("yourSites")}</span>
-      <span class="count">{i18n.t("sitesCount", others.length)}</span>
     </div>
 
     <ul>
@@ -186,10 +176,9 @@
         {@const blocked = row.status.kind === "blocked"}
         <li class:blocked>
           <span class="row-name">{row.site.domain}</span>
-          <span class="row-rule">{formatRule(row.site.minutes, row.site.periodMinutes)}</span>
+          {#if row.site.minutes > 0}<span class="row-rule">{formatRule(row.site.minutes, row.site.periodMinutes)}</span>{/if}
           <span class="row-status">
-            <span class="row-value" class:pill-value={blocked}>{rowValue(row)}</span>
-            <span class="row-hint">{rowHint(row)}</span>
+            {rowValue(row)}
           </span>
         </li>
       {/each}
@@ -208,11 +197,8 @@
   {/if}
 
   <footer>
-    <span class="links">
-      <button onclick={openOptions}>{i18n.t("settings")}</button>
-      <button onclick={openWeek}>{i18n.t("activity")}</button>
-    </span>
-    <span class="foot-count">{i18n.t("sitesCount", rows.length)}</span>
+    <button onclick={openWeek}>{i18n.t("week")}</button>
+    <button onclick={openOptions}>{i18n.t("settings")}</button>
   </footer>
 </main>
 
@@ -236,19 +222,16 @@
   }
 
   .today {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: var(--mute);
     display: flex;
     align-items: baseline;
-    gap: 7px;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--mute);
   }
 
   .today b {
-    font-size: 15px;
+    font-size: 17px;
     color: var(--fg);
-    letter-spacing: 0;
   }
 
   .hero {
@@ -289,14 +272,11 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 9px 4px 8px;
+    padding: 4px 11px 4px 10px;
     border-radius: 99px;
     box-shadow: inset 0 0 0 1px #333333;
-    font-size: 9px;
-    line-height: 1.2;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
+    font-size: 12px;
+    line-height: 1.3;
     color: var(--soft);
   }
 
@@ -336,22 +316,22 @@
 
   .num {
     display: block;
-    font-size: 62px;
-    line-height: 0.86;
+    font-size: 88px;
+    line-height: 0.82;
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
 
   .num.compact {
-    font-size: 46px;
-    line-height: 1.16;
+    font-size: 42px;
+    line-height: 1.3;
+
   }
 
   .metric-label {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.13em;
-    color: var(--mute);
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--soft);
   }
 
   .hero-foot {
@@ -361,8 +341,8 @@
     gap: 10px;
     padding-top: 12px;
     border-top: 1px solid #232323;
-    font-size: 11px;
-    line-height: 1.3;
+    font-size: 12px;
+    line-height: 1.4;
   }
 
   .rule {
@@ -414,13 +394,6 @@
     margin: 20px 2px 5px;
   }
 
-  .count,
-  .foot-count {
-    font-size: 10px;
-    color: var(--mute);
-    letter-spacing: 0.04em;
-  }
-
   ul {
     list-style: none;
     margin: 0;
@@ -451,44 +424,29 @@
 
   .row-rule {
     grid-column: 1;
-    font-size: 11px;
-    line-height: 1.3;
+    font-size: 12px;
+    line-height: 1.4;
     color: var(--mute);
   }
 
   .row-status {
     grid-column: 2;
     grid-row: 1 / span 2;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
-  }
-
-  .row-value {
-    font-size: 14px;
-    line-height: 1.2;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
+    font-size: 12px;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
-  .row-value.pill-value {
-    padding: 3px 9px;
+  li:not(:has(.row-rule)) .row-status {
+    grid-row: 1;
+  }
+
+  .blocked .row-status {
+    padding: 4px 11px;
     border-radius: 99px;
     background: var(--fg);
     color: var(--ink);
-    font-size: 11px;
-    letter-spacing: 0.01em;
-  }
-
-  .row-hint {
-    font-size: 9px;
-    line-height: 1.2;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--mute);
-    white-space: nowrap;
+    font-weight: 700;
   }
 
   .empty-card {
@@ -527,7 +485,7 @@
 
   .first-note {
     margin: 14px 2px 0;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.5;
     color: var(--mute);
   }
@@ -536,20 +494,14 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-top: 14px;
-    padding: 12px 2px 0;
+    margin-top: 10px;
+    padding-top: 6px;
     border-top: 1px solid var(--line);
   }
 
-  .links {
-    display: flex;
-    gap: 18px;
-  }
-
   footer button {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
+    padding: 8px 2px;
+    font-size: 12px;
     color: var(--soft);
     transition: color 0.16s;
   }
