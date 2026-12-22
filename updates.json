@@ -66,6 +66,11 @@
           "version": "0.4.0",
           "update_link": "https://github.com/juicerq/lily/releases/download/v0.4.0/lily-0.4.0.xpi",
           "update_hash": "sha256:da6f41eaa7e30cf89e4a208488514308d029c274cbf8b91662f22fb05f7f75ef"
+        },
+        {
+          "version": "0.5.0",
+          "update_link": "https://github.com/juicerq/lily/releases/download/v0.5.0/lily-0.5.0.xpi",
+          "update_hash": "sha256:94664a68939cbb60d4e317830ef9b2efe558caaa64dee7d724ce3686f3b6753b"
         }
       ]
     }
