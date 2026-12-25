@@ -271,7 +271,7 @@ export default defineBackground({
     });
 
     browser.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || (!changes.config && !changes.usage)) {
+      if (area !== "local" || !changes.config) {
         return;
       }
 
